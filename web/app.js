@@ -43,6 +43,11 @@ const ground = (x, z) => {
 const rawTex = (im, f) => { const t = new THREE.Texture(im); t.flipY = false; t.generateMipmaps = false; t.minFilter = t.magFilter = f; t.needsUpdate = true; return t; };
 const tiles = new THREE.DataArrayTexture(new Uint8Array(TS * TS * 4 * LAYERS.length), TS, TS, LAYERS.length);
 tiles.colorSpace = THREE.SRGBColorSpace; tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping; tiles.magFilter = THREE.LinearFilter; tiles.anisotropy = 8; tiles.minFilter = THREE.LinearMipmapLinearFilter; tiles.generateMipmaps = true;
+const noise = (() => { // gotowy szum zamiast liczenia go w każdym pikselu
+  const d = new Uint8Array(65536); for (let i = 0; i < 65536; i++) d[i] = vhash(i & 255, i >> 8) * 255;
+  const t = new THREE.DataTexture(d, 256, 256, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+})();
+let terrainLod;
 const inside = (() => { // maska obrębu, miękko przygaszona poza granicą
   const c = document.createElement('canvas'); c.width = W / 4; c.height = H / 4; const x = c.getContext('2d');
   x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#fff'; x.beginPath();
@@ -50,18 +55,18 @@ const inside = (() => { // maska obrębu, miękko przygaszona poza granicą
   const t = new THREE.CanvasTexture(c); t.flipY = false; return t;
 })();
 {
-  const g = new THREE.PlaneGeometry(W, H, T.cols - 1, T.rows - 1).rotateX(-Math.PI / 2), p = g.attributes.position;
+  let g = new THREE.PlaneGeometry(W, H, T.cols - 1, T.rows - 1).rotateX(-Math.PI / 2), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) p.setY(i, T.base + hgt[i] / 100);
   g.computeVertexNormals();
   const m = new THREE.MeshLambertMaterial(), L = n => LAYERS.indexOf(n) + '.';
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, U, { tCover: { value: rawTex(cover, THREE.NearestFilter) }, tSdf: { value: rawTex(sdf, THREE.LinearFilter) }, tTiles: { value: tiles }, tIn: { value: inside } });
+    Object.assign(s.uniforms, U, { tCover: { value: rawTex(cover, THREE.NearestFilter) }, tSdf: { value: rawTex(sdf, THREE.LinearFilter) }, tTiles: { value: tiles }, tNoise: { value: noise }, tIn: { value: inside } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       precision highp sampler2DArray;
-      uniform sampler2D tCover, tSdf, tIn; uniform sampler2DArray tTiles; uniform float uSnow, uWet, uCloud, uT, uPx, uNight; varying vec3 vW;
+      uniform sampler2D tCover, tSdf, tIn, tNoise; uniform sampler2DArray tTiles; uniform float uSnow, uWet, uCloud, uT, uPx, uNight; varying vec3 vW;
       float hh(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y); }
-      float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hh(i), hh(i + vec2(1, 0)), f.x), mix(hh(i + vec2(0, 1)), hh(i + vec2(1, 1)), f.x), f.y); }
+      float vn(vec2 p){ vec2 i = floor(p), f = p - i; return textureLod(tNoise, (i + f * f * (3. - 2. * f) + .5) / 256., 0.).r; }
       vec2 gX, gY; vec3 tl(float l){ return textureGrad(tTiles, vec3(vW.xz / 16., l), gX, gY).rgb; }
       float fl(float cls, float alt){ return alt < .7 ? cls : cls == ${L('grass')} ? ${L('grassF')} : cls == ${L('meadow')} ? ${L('meadowF')} : cls == ${L('residential')} ? ${L('lawnF')} : cls; }`)
       .replace('#include <map_fragment>', `
@@ -71,20 +76,20 @@ const inside = (() => { // maska obrębu, miękko przygaszona poza granicą
       vec3 k0 = texture(tCover, uv0).rgb;
       vec2 q0 = (uv0 + wob / vec2(${W}., ${H}.)) * sz - .5, fq = smoothstep(.1, .9, fract(q0)); ivec2 iq = ivec2(floor(q0)), mx = ivec2(sz) - 1;
       float c00 = floor(texelFetch(tCover, clamp(iq, ivec2(0), mx), 0).r * 255. + .5), c10 = floor(texelFetch(tCover, clamp(iq + ivec2(1, 0), ivec2(0), mx), 0).r * 255. + .5), c01 = floor(texelFetch(tCover, clamp(iq + ivec2(0, 1), ivec2(0), mx), 0).r * 255. + .5), c11 = floor(texelFetch(tCover, clamp(iq + 1, ivec2(0), mx), 0).r * 255. + .5);
-      vec3 c = mix(mix(tl(fl(c00, alt)), tl(fl(c10, alt)), fq.x), mix(tl(fl(c01, alt)), tl(fl(c11, alt)), fq.x), fq.y);
+      vec3 c = tl(fl(c00, alt)); if (c00 != c10 || c00 != c01 || c00 != c11) c = mix(mix(c, tl(fl(c10, alt)), fq.x), mix(tl(fl(c01, alt)), tl(fl(c11, alt)), fq.x), fq.y); // mieszanie tylko na granicach
       c *= .93 + .10 * vn(w / 23.) + .06 * vn(w / 90.);                                  // łagodne plamy światła
       vec3 snowC = vec3(.86, .92, .99);
       c = mix(c, snowC * (.90 + .12 * vn(w / 6.)), uSnow * (c00 == ${L('forest')} ? .8 : .94));
       vec3 S = (texture(tSdf, uv0).rgb * 255. - 128.) / 16.;
       vec3 dark = c * vec3(.70, .80, .74);
       float dp = S.g + (vn(w * 1.1) - .5) * .5;                                          // ścieżki i drogi gruntowe
-      vec3 qp = k0.b > .5 ? tl(${L('path')}) : tl(${L('dirt')}); qp = mix(qp, snowC * .95, uSnow * .6);
-      c = mix(c, dark, smoothstep(-.7, 0., dp) * .7); c = mix(c, qp * mix(.86, 1., smoothstep(0., .6, dp)), smoothstep(-px, px, dp));
+      if (dp > -max(.7, px)) { vec3 qp = k0.b > .5 ? tl(${L('path')}) : tl(${L('dirt')}); qp = mix(qp, snowC * .95, uSnow * .6);
+      c = mix(c, dark, smoothstep(-.7, 0., dp) * .7); c = mix(c, qp * mix(.86, 1., smoothstep(0., .6, dp)), smoothstep(-px, px, dp)); }
       float dr = S.r;                                                                    // jezdnie z krawężnikiem
-      vec3 qr = k0.g > .5 ? tl(${L('paving')}) : tl(${L('asphalt')}); qr = mix(qr, snowC * .84, uSnow * .4); qr *= 1. - .28 * uWet;
+      if (dr > -max(.8, px)) { vec3 qr = k0.g > .5 ? tl(${L('paving')}) : tl(${L('asphalt')}); qr = mix(qr, snowC * .84, uSnow * .4); qr *= 1. - .28 * uWet;
       if (uWet > .5) qr = mix(qr, vec3(.62, .74, .90) * (1. - .7 * uNight), smoothstep(.62, .78, vn(w * .35)) * .4);
       c = mix(c, c * .78, smoothstep(-.8, -.05, dr)); c = mix(c, mix(vec3(.88, .87, .83), snowC, uSnow * .7), smoothstep(-px, px, dr));
-      c = mix(c, qr * mix(.80, 1., smoothstep(.35, 1.0, dr)), smoothstep(.32 - px, .32 + px, dr));
+      c = mix(c, qr * mix(.80, 1., smoothstep(.35, 1.0, dr)), smoothstep(.32 - px, .32 + px, dr)); }
       float dw = S.b;                                                                    // woda
       if (dw > -1.) {
         float a1 = vn(w * .55 + vec2(uT * .35, uT * .2)), a2 = vn(w * .55 - vec2(uT * .28, -uT * .25) + 31.), ca = 1. - abs(a1 - a2) * 5.;
@@ -92,12 +97,18 @@ const inside = (() => { // maska obrębu, miękko przygaszona poza granicą
         q = mix(q, vec3(.90, .98, 1.), smoothstep(.75, .35, dw + .25 * sin(uT * 1.2 + vn(w * .4) * 9.)) * .85); q = mix(q, vec3(.72, .85, .95), uSnow * .45);
         c = mix(mix(c, vec3(.50, .42, .30), smoothstep(-.9, -.1, dw)), q, smoothstep(-px, px, dw));
       }
-      c *= 1. - uCloud * .16 * smoothstep(.45, .62, vn(w / 170. + vec2(uT * .02, uT * .008)));
+      if (uCloud > 0.) c *= 1. - uCloud * .16 * smoothstep(.45, .62, vn(w / 170. + vec2(uT * .02, uT * .008)));
       float ins = texture(tIn, uv0).r;
       c = mix(mix(vec3(dot(c, vec3(.3, .6, .1))), c, .55) * vec3(.72, .78, .84), c, smoothstep(.3, .7, ins));
       diffuseColor.rgb = c;`);
   };
-  const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.renderOrder = -10; scene.add(mesh);
+  // teren w kaflach: rysujemy tylko te w kadrze, a z daleka co drugi wierzchołek
+  const C = 64, cut = (c0, r0, st) => { const ix = []; for (let r = r0; r < Math.min(r0 + C, T.rows - 1); r += st) for (let c = c0; c < Math.min(c0 + C, T.cols - 1); c += st) { const a = r * T.cols + c, b = a + st * T.cols; ix.push(a, b, a + st, b, b + st, a + st); }
+    const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(new THREE.BufferAttribute(new Uint32Array(ix), 1));
+    const bb = new THREE.Box3(), v = new THREE.Vector3(); for (const i of ix) bb.expandByPoint(v.fromBufferAttribute(p, i)); q.boundingSphere = bb.getBoundingSphere(new THREE.Sphere()); return q; };
+  const even = !((T.cols - 1) % 2 || (T.rows - 1) % 2), parts = [];
+  for (let r = 0; r < T.rows - 1; r += C) for (let c = 0; c < T.cols - 1; c += C) { const near = cut(c, r, 1), mesh = new THREE.Mesh(near, m); mesh.receiveShadow = true; mesh.renderOrder = -10; scene.add(mesh); parts.push([mesh, near, even ? cut(c, r, 2) : near]); }
+  terrainLod = far => { for (const [q, a, b] of parts) q.geometry = far ? b : a; };
 }
 
 // ---------- wstęgi i pola kładzione na ziemi ----------
@@ -320,7 +331,7 @@ const trees = (() => {
     fragmentShader: 'varying vec2 vQ; void main(){ float a = smoothstep(1., .5, length(vQ)); gl_FragColor = vec4(mix(vec3(1.), vec3(.55, .66, .74), a), 1.); }' }));
   sm.frustumCulled = false; sm.renderOrder = -5; scene.add(sm);
   return { season: 1, update(x, z, r, mpp) { // tylko drzewa w kadrze; reszta nie obciąża karty
-    const lod = mpp < .17 ? 0 : mpp < .75 ? 1 : 2, g = r / 5, sx = Math.round(x / g) * g, sz = Math.round(z / g) * g, R = lod === 2 ? 1e9 : r * 1.2, k = [lod, this.season, lod === 2 ? 0 : [sx, sz, Math.round(Math.log(r) * 6)]].join();
+    const lod = mpp < .17 ? 0 : mpp < .75 ? 1 : 2, g = r / 5, sx = Math.round(x / g) * g, sz = Math.round(z / g) * g, R = lod === 2 ? 1e9 : r * 1.1, k = [lod, this.season, lod === 2 ? 0 : [sx, sz, Math.round(Math.log(r) * 6)]].join();
     if (k === key) return false; key = k;
     for (const t in T0) {
       const q = m[t]; let i = 0; q.geometry = treeGeo[lod][t === 'leaf' && this.season === 3 ? 'bare' : t]; q.castShadow = lod < 2;
@@ -620,6 +631,7 @@ function buildPermits() {
   for (const m of pMeshes) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } pMeshes = [];
   pShown = permits.parcels.map(p => ({ p, cs: casesOf(p) })).filter(o => o.cs.length);
   for (const o of pShown) o.s = o.cs.some(c => c.s === 'w_toku') ? 'w_toku' : o.cs.some(c => c.s === 'wydane') ? 'wydane' : 'zgloszenie';
+  orderSolids?.();
   if (pf.on) {
     for (const s in PC) {
       const fill = [], line = [];
@@ -674,11 +686,11 @@ const start = new URLSearchParams(location.hash.slice(1)), num = (k, d) => start
 // bez zapisanego widoku: centrum przy Górnej, między kościołem a basenem
 const view = { x: num('x', 250), z: num('z', 14), mpp: num('m', clamp(75 / innerWidth, .08, .14)), az: num('a', .62), tilt: .8 }, goal = { ...view };
 const HOME = () => ({ x: -10, z: 40, mpp: Math.max(2700 / innerWidth, 2300 / innerHeight), az: .62 });
-const MINM = .04, MAXM = 4; let dirty = 3, quality = 2, vw = 1, vh = 1, lastShadow = '';
+const MINM = .04, MAXM = 4, MAXPX = 4.6e6; let sharp = 2, dirty = 3, quality = 2, vw = 1, vh = 1, lastShadow = '';
 function wake() { dirty = Math.max(dirty, 2); }
 const over = $('over'), ox = over.getContext('2d');
 function resize() {
-  const dpr = devicePixelRatio || 1, q = Math.min(dpr, quality);
+  const dpr = devicePixelRatio || 1, q = Math.min(dpr, quality, Math.max(1, Math.sqrt(MAXPX / (innerWidth * innerHeight)))); sharp = q;
   vw = Math.ceil(innerWidth * q); vh = Math.ceil(innerHeight * q); post.uniforms.uS.value = q; b1.setSize(vw >> 2, vh >> 2); b2.setSize(vw >> 2, vh >> 2);
   renderer.setPixelRatio(1); renderer.setSize(vw, vh, false); rt.setSize(vw, vh);
   over.width = innerWidth * dpr; over.height = innerHeight * dpr; ox.setTransform(dpr, 0, 0, dpr, 0, 0); wake();
@@ -692,7 +704,7 @@ function place() {
   tgt.set(x, ground(x, z), z); const D = mpp * innerHeight / 2 / Math.tan(FOV * Math.PI / 360);
   cam.aspect = innerWidth / innerHeight; cam.near = D * .25; cam.far = D * 3 + 400; cam.position.copy(tgt).addScaledVector(dir, D); cam.up.set(0, 1, 0); cam.lookAt(tgt); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   U.uRight.value.copy(right); U.uPx.value = mpp * .7; sz.value = Math.min(mpp * 40, 90); post.uniforms.uNF.value.set(cam.near, cam.far, D); post.uniforms.uPan.value.set(tgt.dot(right) / mpp, tgt.dot(upv) / mpp);
-  const r = Math.min(Math.hypot(innerWidth, innerHeight / Math.sin(tilt)) / 2 * mpp * 1.32 + 40, 2400), R = Math.pow(1.25, Math.ceil(Math.log(r) / Math.log(1.25))), g = R / 24, sx = Math.round(x / g) * g, sy = Math.round(z / g) * g;
+  const r = Math.min(Math.hypot(innerWidth, innerHeight / Math.sin(tilt)) / 2 * mpp * 1.32 + 40, 2400), R = Math.pow(1.25, Math.ceil(Math.log(r) / Math.log(1.25))), g = R / 12, sx = Math.round(x / g) * g, sy = Math.round(z / g) * g;
   const key = [R.toFixed(1), sx.toFixed(1), sy.toFixed(1), sunDir.x.toFixed(3), sunDir.y.toFixed(3), trees.update(x, z, r, mpp) ? ++treeRev : treeRev].join();
   if (key !== lastShadow) { lastShadow = key; const sc = sun.shadow.camera; sun.target.position.set(sx, 45, sy); sun.position.copy(sun.target.position).addScaledVector(sunDir, 2600); sc.left = sc.bottom = -R * 1.05; sc.right = sc.top = R * 1.05; sc.near = 50; sc.far = 5200; sc.updateProjectionMatrix(); sun.shadow.normalBias = Math.max(.12, R / 2048 * 1.3); sun.shadow.radius = 2.5; renderer.shadowMap.needsUpdate = true; }
 }
@@ -724,6 +736,11 @@ addEventListener('keydown', e => {
   const k = { ArrowLeft: () => go(-1, 0), ArrowRight: () => go(1, 0), ArrowUp: () => go(0, 1), ArrowDown: () => go(0, -1), q: () => turn(-1), e: () => turn(1), '+': () => zoomAt(.6), '=': () => zoomAt(.6), '-': () => zoomAt(1 / .6), 0: home, n: () => $('tN').click(), Escape: closeCard }[e.key];
   if (k) { k(); e.preventDefault(); }
 });
+
+// domy, drzewa i płoty przed ziemią: karta nie liczy wtedy ziemi, którą i tak zasłaniają
+const solids = scene.children.filter(o => o.isMesh && (o === bmesh || o.isInstancedMesh && o.material.isMeshLambertMaterial) && o.renderOrder === 0);
+const orderSolids = () => { for (const o of solids) o.renderOrder = pf.on ? 0 : -20; }; // pola pozwoleń nie sprawdzają głębi, więc muszą być pod domami
+orderSolids();
 
 // ---------- czas, światło, pogoda ----------
 const state = { live: true, sec: 0, date: new Date(), season: 1, wx: 'sun', real: null };
@@ -876,7 +893,7 @@ const pois = meta.pois.filter(p => !['post_office', 'bus_stop', 'bicycle_rental'
 for (const s of items.flatMap(b => b.signs || [])) if (s[11] && !pois.some(p => p[0] === s[0])) pois.push([s[0], s[11], s[3], s[5]]); // lokale znane tylko z poprawek
 const streets = net.streets.map(([name, main, parts]) => ({ name, main, parts: parts.map(p => { const o = []; for (let i = 0; i < p.length; i += 2) { if (i) { const n = Math.ceil(Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]) / 15); for (let k = 1; k < n; k++) { const x = p[i - 2] + (p[i] - p[i - 2]) * k / n, z = p[i - 1] + (p[i + 1] - p[i - 1]) * k / n; o.push([x, ground(x, z), z]); } } o.push([p[i], ground(p[i], p[i + 1]), p[i + 1]]); } return o; }) }));
 const signed = new Set(items.flatMap(b => (b.signs || []).map(q => q[0]))), POIC = { lottery: '#e8b400', supermarket: '#e8503c', convenience: '#e8503c', restaurant: '#f08a1c', fast_food: '#f08a1c', pastry: '#f08a1c', cafe: '#f08a1c', pharmacy: '#1d9c6b', doctors: '#1d9c6b', dentist: '#1d9c6b', veterinary: '#1d9c6b', place_of_worship: '#8a5bd0', community_centre: '#8a5bd0', school: '#e0a800', kindergarten: '#e0a800' };
-const LOGO = { 'Dobra Fala': Object.assign(new Image(), { src: 'logo/dobra-fala.png' }) };
+const LOGO = { 'Dobra Fala': Object.assign(new Image(), { src: 'logo/dobra-fala.png', onload: wake }) };
 function names() {
   ox.clearRect(0, 0, innerWidth, innerHeight); ox.lineJoin = 'round'; ox.textAlign = 'center'; ox.textBaseline = 'middle';
   const used = [], w = innerWidth, h = innerHeight, free = ps => ps.every(([x, y]) => !used.some(u => Math.abs(u[0] - x) < 26 && Math.abs(u[1] - y) < 17));
@@ -947,20 +964,23 @@ function drawMe() {
 }
 
 // ---------- pętla ----------
-let slow = 16, prev = performance.now(), last = performance.now(), hashT = 0, shown = 0, minute = -1;
+let badgeKey = '', slow = 16, prev = performance.now(), last = performance.now(), hashT = 0, shown = 0, minute = -1;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 function frame(t) {
   requestAnimationFrame(frame);
   const dt = Math.min((t - last) / 1000, .1); if (dt < .012 && !dirty) return; last = t;
-  slow = slow * .97 + (t - prev) * .03; prev = t; if (slow > 26 && quality > 1 && t > 6000 && document.hasFocus()) { quality -= .5; slow = 16; resize(); } // wolniejsza karta: mniej pikseli
+  slow = slow * .97 + (t - prev) * .03; prev = t; if (slow > 21 && sharp > 1 && t > 6000 && document.hasFocus()) { quality = Math.max(1, sharp - .25); slow = 16; resize(); } // wolniejsza karta: mniej pikseli
   let d = 0;
   for (const k of ['x', 'z', 'mpp', 'az']) { const e = goal[k] - view[k], lim = k === 'mpp' ? view.mpp * .002 : k === 'az' ? .001 : view.mpp * .3; if (Math.abs(e) > lim && !calm.matches) { view[k] += e * (1 - Math.exp(-dt * 13)); d = 1; } else view[k] = goal[k]; }
   if (state.live) { clockLive(); const m = state.sec / 60 | 0; if (m !== minute) { minute = m; apply(); } } else state.sec = (state.sec + dt) % 86400;
   U.uT.value = calm.matches ? 0 : (t / 1000) % 3600; nBeam = 0;
   stepCars(calm.matches ? 0 : dt); drawBuses(dt); drawWaste(calm.matches ? 1 : dt); beams.count = nBeam; beams.instanceMatrix.needsUpdate = true;
-  border.visible = view.mpp > .3;
+  border.visible = view.mpp > .3; terrainLod(view.mpp > 1.2);
   if (routes.visible) buildRoutes(Math.max(1, Math.pow(1.4, Math.round(Math.log(view.mpp * 3.2) / Math.log(1.4)))));
-  place(); renderer.setRenderTarget(rt); renderer.render(scene, cam); finish(); names(); drawMe();
+  place(); renderer.setRenderTarget(rt); renderer.render(scene, cam); finish();
+  const bk = (waste ? [...badges, ...waste.badges] : badges).map(b => { const [x, y] = screen(b.x, ground(b.x, b.z) + 5, b.z); return x < -20 || x > innerWidth + 20 || y < -20 || y > innerHeight + 20 ? '' : `${Math.round(x * 2)},${Math.round(y * 2)},${b.lab || b.line}${b.plan}`; }).join();
+  if (d || dirty > 0 || bk !== badgeKey) { badgeKey = bk; names(); drawMe(); } // napisy rysujemy tylko, gdy coś się przesunęło
+ 
   if (d || dirty > 0) { dirty--; clearTimeout(hashT); hashT = setTimeout(() => history.replaceState(null, '', `#x=${view.x.toFixed(0)}&z=${view.z.toFixed(0)}&m=${view.mpp.toFixed(3)}&a=${view.az.toFixed(2)}`), 400); }
 }
 $('sub').textContent = `gmina Dobra · ${nf.format(items.length)} budynków`;
