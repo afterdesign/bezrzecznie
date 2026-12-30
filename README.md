@@ -74,6 +74,8 @@ Domena: w OVH, strefa DNS `bezrzecznie.pl`.
 | (pusta) | AAAA | 2606:50c0:8000::153, 2606:50c0:8001::153, 2606:50c0:8002::153, 2606:50c0:8003::153 |
 | www | CNAME | afterdesign.github.io. |
 
+Obrazek do podglądu linków, `web/social.png`, powstaje z `social/bezrzecznie.html` w repozytorium `afterdesign.github.io`.
+
 Wpisy MX i SPF dotyczą poczty i zostają bez zmian.
 
 ## Wywóz odpadów

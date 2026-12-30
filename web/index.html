@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Bezrzecze z góry</title>
   <meta name="description" content="Bezrzecze w 3D: domy, ulice, autobusy na żywo, pogoda, pozwolenia na budowę i terminy wywozu odpadów.">
+  <meta name="author" content="Rafał Malinowski">
   <meta name="theme-color" content="#7fb2d9">
   <link rel="canonical" href="https://bezrzecznie.pl/">
   <link rel="icon" href="ikona.svg" type="image/svg+xml">
@@ -13,7 +14,10 @@
   <meta property="og:url" content="https://bezrzecznie.pl/">
   <meta property="og:title" content="Bezrzecze z góry">
   <meta property="og:description" content="Mapa 3D wsi z autobusami na żywo, pogodą, pozwoleniami na budowę i wywozem odpadów.">
-  <meta property="og:image" content="https://bezrzecznie.pl/podglad.jpg">
+  <meta property="og:image" content="https://bezrzecznie.pl/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Mapa 3D Bezrzecza z lotu ptaka: domy, drzewa, ulice i kościół.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -24,6 +28,7 @@
   <header class="box" id="head">
     <h1>Bezrzecze</h1>
     <p id="sub"></p>
+    <p class="by">autor: <a href="https://malinowski.dev/" target="_blank" rel="author noopener">Rafał Malinowski</a></p>
     <input id="q" type="search" placeholder="Szukaj adresu lub działki" aria-label="Szukaj adresu lub działki" autocomplete="off">
     <ul id="hits" hidden></ul>
   </header>
@@ -73,12 +78,14 @@
     <button id="zi" title="Przybliż (+)" aria-label="Przybliż">+</button>
     <button id="loc" title="Zlokalizuj mnie" aria-label="Zlokalizuj mnie" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><path d="M12 1.8v3.7M12 18.5v3.7M1.8 12h3.7M18.5 12h3.7"/></g><circle cx="12" cy="12" r="2.6" fill="currentColor"/></svg></button>
     <button id="home" title="Cała wieś (0)" aria-label="Cała wieś">⌂</button>
-    <button id="info" title="Źródła danych" aria-label="Źródła danych">i</button>
+    <button id="info" title="O mapie i źródła danych" aria-label="O mapie i źródła danych">i</button>
   </nav>
 
   <p class="box" id="note" role="status" hidden></p>
 
   <dialog id="about" class="box">
+    <h2>O mapie</h2>
+    <p>Autor: Rafał Malinowski, <a href="https://malinowski.dev/" target="_blank" rel="author noopener">malinowski.dev</a>. Kod jest na <a href="https://github.com/afterdesign/bezrzecznie" target="_blank" rel="noopener">GitHubie</a>. To prywatny projekt, nie strona gminy.</p>
     <h2>Skąd są dane</h2>
     <ul>
       <li>Budynki i działki: ewidencja gruntów i budynków powiatu polickiego (wgkik.policki.pl), uzupełniona z OpenStreetMap</li>
