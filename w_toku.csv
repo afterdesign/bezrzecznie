@@ -1,0 +1,5 @@
+# Sprawy w toku: przepisz tu wyniki z https://wyszukiwarka.gunb.gov.pl/ (jeden wiersz = jedna sprawa).
+# dzialka: numer w obrębie Bezrzecze, kilka oddziel przecinkiem. data_wniosku: 2026-12-01 albo 01.12.2026.
+# numer i opis mogą zostać puste. Wiersze z # na początku są pomijane. Przykład:
+# 123/4;01.12.2026;AB.6740.1.2026;Budowa domu jednorodzinnego
+dzialka;data_wniosku;numer;opis

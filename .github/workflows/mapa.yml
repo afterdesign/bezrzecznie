@@ -1,0 +1,56 @@
+# Codziennie pobiera pozwolenia, rozkład i terminy wywozu, zapisuje zmiany w repozytorium i publikuje mapę.
+name: Mapa
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "30 4 * * *" # czas UTC: 5:30 zimą, 6:30 latem
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: mapa
+  cancel-in-progress: false
+jobs:
+  publikuj:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.strona.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+      - run: pip install -r pipeline/requirements.txt
+      # przy błędzie zostają poprzednie dane, a strona i tak się publikuje; na końcu przebieg oznaczamy jako nieudany
+      - id: dane
+        name: Aktualizacja danych
+        continue-on-error: true
+        run: python pipeline/aktualizuj.py
+        env:
+          TZ: Europe/Warsaw
+      - name: Zapisanie danych w repozytorium
+        continue-on-error: true
+        run: |
+          git add web/data
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Dane z $(TZ=Europe/Warsaw date +%F)"
+          git push
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web
+      - id: strona
+        uses: actions/deploy-pages@v5
+      - if: steps.dane.outcome == 'failure'
+        run: echo "Część danych się nie zaktualizowała, szczegóły w kroku Aktualizacja danych." && exit 1

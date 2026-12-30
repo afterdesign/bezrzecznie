@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bezrzecze z góry</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="c" aria-label="Mapa 3D Bezrzecza"></canvas>
+  <canvas id="over" aria-hidden="true"></canvas>
+
+  <header class="box" id="head">
+    <h1>Bezrzecze</h1>
+    <p id="sub"></p>
+    <input id="q" type="search" placeholder="Szukaj adresu lub działki" aria-label="Szukaj adresu lub działki" autocomplete="off">
+    <ul id="hits" hidden></ul>
+  </header>
+
+  <div id="side">
+  <section class="box" id="light" aria-label="Czas i pogoda">
+    <div class="seg two" id="mode"><button data-m="live">Na żywo</button><button data-m="own">Własne</button></div>
+    <p id="wx" aria-live="polite"></p>
+    <div id="own" hidden>
+      <div class="row"><input id="time" type="range" min="0" max="1439" step="1" aria-label="Godzina"><output id="clock"></output></div>
+      <div class="seg" id="season"><button data-s="0">wiosna</button><button data-s="1">lato</button><button data-s="2">jesień</button><button data-s="3">zima</button></div>
+      <div class="seg" id="weather"><button data-w="sun">słońce</button><button data-w="cloud">chmury</button><button data-w="rain">deszcz</button><button data-w="snow">śnieg</button></div>
+    </div>
+  </section>
+
+  <section class="box" id="permit" hidden aria-label="Pozwolenia na budowę">
+    <h2>Pozwolenia na budowę</h2>
+    <ul class="key"><li><i class="k1"></i>decyzja wydana</li><li><i class="k2"></i>zgłoszenie bez sprzeciwu</li><li><i class="k3"></i>w trakcie <span id="pend"></span></li></ul>
+    <div class="row"><label for="from">Od roku</label><input id="from" type="range" min="2016" max="2026" step="1"><output id="fromL"></output></div>
+    <label class="chk"><input type="checkbox" id="infra"> także sieci i instalacje</label>
+    <p id="pcount"></p>
+    <p class="m" id="why" hidden>GUNB nie udostępnia spraw w toku w plikach do pobrania. Można je sprawdzić ręcznie w <a href="https://wyszukiwarka.gunb.gov.pl/" target="_blank" rel="noopener">wyszukiwarce</a>.</p>
+  </section>
+  </div>
+  <section class="box" id="card" hidden aria-live="polite"></section>
+
+  <nav class="box" id="layers" aria-label="Warstwy">
+    <button id="tP" aria-pressed="false">Pozwolenia</button>
+    <button id="tB" aria-pressed="false">Trasy</button>
+    <button id="tC" aria-pressed="true">Auta</button>
+    <button id="tN" aria-pressed="true">Nazwy</button>
+  </nav>
+  <nav class="box" id="tools" aria-label="Widok">
+    <button id="rl" title="Obróć w lewo (Q)" aria-label="Obróć w lewo">⟲</button>
+    <button id="rr" title="Obróć w prawo (E)" aria-label="Obróć w prawo">⟳</button>
+    <button id="zo" title="Oddal (-)" aria-label="Oddal">−</button>
+    <button id="zi" title="Przybliż (+)" aria-label="Przybliż">+</button>
+    <button id="home" title="Cała wieś (0)" aria-label="Cała wieś">⌂</button>
+    <button id="info" title="Źródła danych" aria-label="Źródła danych">i</button>
+  </nav>
+
+  <dialog id="about" class="box">
+    <h2>Skąd są dane</h2>
+    <ul>
+      <li>Budynki i działki: ewidencja gruntów i budynków powiatu polickiego (wgkik.policki.pl), uzupełniona z OpenStreetMap</li>
+      <li>Ulice, użytkowanie terenu, miejsca: © współtwórcy OpenStreetMap (ODbL)</li>
+      <li>Wysokości i kolory dachów: GUGiK (NMT i NMPT z września 2024, zachodni skraj z kwietnia 2022, ortofotomapa)</li>
+      <li>Autobusy: ZDiTM Szczecin, rozkład GTFS i pozycje na żywo. „Plan” przy numerze oznacza, że autobus nie nadaje pozycji i pokazujemy kurs z rozkładu</li>
+      <li>Pozwolenia i zgłoszenia: GUNB, rejestr RWDZ, stan z <span id="gdate">29 grudnia 2026</span></li>
+      <li>Pogoda: Open-Meteo.com (CC BY 4.0)</li>
+      <li>Rysowanie: three.js. Krój pisma: Jersey 15 (SIL OFL)</li>
+    </ul>
+    <p>Auta to symulacja, nie pomiar ruchu. Umowne są też kolory ścian, okna, drzwi, kominy i światła.</p>
+    <form method="dialog"><button>Zamknij</button></form>
+  </dialog>
+  <div id="load">Wczytuję Bezrzecze…</div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

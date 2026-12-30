@@ -1,0 +1,13 @@
+.venv/
+.claude/
+.DS_Store
+__pycache__/
+data/cache/
+data/aktualizacja.*
+# surowe dane są duże; w repozytorium jest tylko to, czego potrzebuje codzienna aktualizacja
+data/raw/*
+!data/raw/*.cfg
+!data/raw/q.txt
+!data/raw/boundary.wkt
+!data/raw/egib/
+!data/raw/osm/

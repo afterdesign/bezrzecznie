@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bezrzecze z góry</title>
+  <meta name="description" content="Bezrzecze w 3D: domy, ulice, autobusy na żywo, pogoda, pozwolenia na budowę i terminy wywozu odpadów.">
+  <meta name="theme-color" content="#7fb2d9">
+  <link rel="canonical" href="https://bezrzecznie.pl/">
+  <link rel="icon" href="ikona.svg" type="image/svg+xml">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pl_PL">
+  <meta property="og:url" content="https://bezrzecznie.pl/">
+  <meta property="og:title" content="Bezrzecze z góry">
+  <meta property="og:description" content="Mapa 3D wsi z autobusami na żywo, pogodą, pozwoleniami na budowę i wywozem odpadów.">
+  <meta property="og:image" content="https://bezrzecznie.pl/podglad.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="c" aria-label="Mapa 3D Bezrzecza"></canvas>
+  <canvas id="over" aria-hidden="true"></canvas>
+
+  <header class="box" id="head">
+    <h1>Bezrzecze</h1>
+    <p id="sub"></p>
+    <input id="q" type="search" placeholder="Szukaj adresu lub działki" aria-label="Szukaj adresu lub działki" autocomplete="off">
+    <ul id="hits" hidden></ul>
+  </header>
+
+  <div id="side">
+  <section class="box" id="light" aria-label="Czas i pogoda">
+    <div class="seg two" id="mode"><button data-m="live">Na żywo</button><button data-m="own">Własne</button></div>
+    <p id="wx" aria-live="polite"></p>
+    <div id="own" hidden>
+      <div class="row"><input id="time" type="range" min="0" max="1439" step="1" aria-label="Godzina"><output id="clock"></output></div>
+      <div class="seg" id="season"><button data-s="0">wiosna</button><button data-s="1">lato</button><button data-s="2">jesień</button><button data-s="3">zima</button></div>
+      <div class="seg" id="weather"><button data-w="sun">słońce</button><button data-w="cloud">chmury</button><button data-w="rain">deszcz</button><button data-w="snow">śnieg</button></div>
+    </div>
+  </section>
+
+  <section class="box" id="permit" hidden aria-label="Pozwolenia na budowę">
+    <h2>Pozwolenia na budowę</h2>
+    <ul class="key"><li><i class="k1"></i>decyzja wydana</li><li><i class="k2"></i>zgłoszenie bez sprzeciwu</li><li><i class="k3"></i>w trakcie <span id="pend"></span></li></ul>
+    <div class="row"><label for="from">Od roku</label><input id="from" type="range" min="2016" max="2026" step="1"><output id="fromL"></output></div>
+    <label class="chk"><input type="checkbox" id="infra"> także sieci i instalacje</label>
+    <p id="pcount"></p>
+    <p class="m" id="why" hidden>GUNB nie udostępnia spraw w toku w plikach. Możesz je sprawdzić w <a href="https://wyszukiwarka.gunb.gov.pl/" target="_blank" rel="noopener">wyszukiwarce GUNB</a>.</p>
+  </section>
+
+  <section class="box" id="bins" hidden aria-label="Wywóz odpadów">
+    <h2>Wywóz odpadów</h2>
+    <div class="seg" id="wDays"></div>
+    <div id="wKinds" aria-live="polite"></div>
+    <p id="wInfo" class="m"></p>
+    <button id="wGo" aria-pressed="false">Jedź ze śmieciarką</button>
+    <p class="m tiny">Terminy z harmonogramu gminy. Trasa i godziny śmieciarki to symulacja.</p>
+  </section>
+  </div>
+  <section class="box" id="card" hidden aria-live="polite"></section>
+
+  <nav class="box" id="layers" aria-label="Warstwy">
+    <button id="tP" aria-pressed="false">Pozwolenia</button>
+    <button id="tW" aria-pressed="false">Wywóz</button>
+    <button id="tB" aria-pressed="false">Trasy</button>
+    <button id="tC" aria-pressed="true">Auta</button>
+    <button id="tN" aria-pressed="true">Nazwy</button>
+  </nav>
+  <nav class="box" id="tools" aria-label="Widok">
+    <button id="rl" title="Obróć w lewo (Q)" aria-label="Obróć w lewo">⟲</button>
+    <button id="rr" title="Obróć w prawo (E)" aria-label="Obróć w prawo">⟳</button>
+    <button id="zo" title="Oddal (-)" aria-label="Oddal">−</button>
+    <button id="zi" title="Przybliż (+)" aria-label="Przybliż">+</button>
+    <button id="loc" title="Zlokalizuj mnie" aria-label="Zlokalizuj mnie" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><path d="M12 1.8v3.7M12 18.5v3.7M1.8 12h3.7M18.5 12h3.7"/></g><circle cx="12" cy="12" r="2.6" fill="currentColor"/></svg></button>
+    <button id="home" title="Cała wieś (0)" aria-label="Cała wieś">⌂</button>
+    <button id="info" title="Źródła danych" aria-label="Źródła danych">i</button>
+  </nav>
+
+  <p class="box" id="note" role="status" hidden></p>
+
+  <dialog id="about" class="box">
+    <h2>Skąd są dane</h2>
+    <ul>
+      <li>Budynki i działki: ewidencja gruntów i budynków powiatu polickiego (wgkik.policki.pl), uzupełniona z OpenStreetMap</li>
+      <li>Ulice, użytkowanie terenu, miejsca: © współtwórcy OpenStreetMap (ODbL)</li>
+      <li>Wysokości i kolory dachów: GUGiK (NMT i NMPT z września 2024, zachodni skraj z kwietnia 2022, ortofotomapa)</li>
+      <li>Autobusy: ZDiTM Szczecin, rozkład GTFS i pozycje na żywo. „Plan” przy numerze oznacza, że autobus nie nadaje pozycji i pokazujemy kurs z rozkładu</li>
+      <li>Pozwolenia i zgłoszenia: GUNB, rejestr RWDZ, stan z <span id="gdate">29 grudnia 2026</span></li>
+      <li>Wywóz odpadów: <a href="https://malinowski.dev/odpady-kalendarz/" target="_blank" rel="noopener">odpady-kalendarz</a>, na podstawie harmonogramu gminy Dobra</li>
+      <li>Pogoda: Open-Meteo.com (CC BY 4.0)</li>
+      <li>Rysowanie: three.js (MIT). Czcionki: Baloo 2 i Nunito (SIL OFL)</li>
+    </ul>
+    <p>Auta i śmieciarka to symulacja, nie pomiar ruchu. Umowne są też kolory ścian, okna, drzwi, kominy, wygląd witryn i światła. Nazwy na szyldach pochodzą z OpenStreetMap.</p>
+    <p>„Zlokalizuj mnie” pyta przeglądarkę o zgodę. Położenie jest używane tylko na tej stronie i nigdzie nie jest wysyłane ani zapisywane.</p>
+    <form method="dialog"><button>Zamknij</button></form>
+  </dialog>
+  <noscript><p class="box" style="left:12px;top:12px">Mapa wymaga włączonego JavaScriptu.</p></noscript>
+  <div id="load">Wczytuję Bezrzecze…</div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
