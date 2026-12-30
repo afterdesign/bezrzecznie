@@ -21,7 +21,7 @@ input[type=search]{width:100%;border:2px solid var(--line);border-radius:12px;ba
 input[type=range]{accent-color:var(--hit)}
 #hits{list-style:none;margin:6px 0 0;padding:0;max-height:220px;overflow:auto}
 #hits button{width:100%;text-align:left;border-width:0 0 1px;border-radius:0;background:none}#hits p{color:var(--mute)}
-#side{position:fixed;right:12px;top:12px;width:284px;display:grid;gap:10px}#side .box{position:static}a{color:#2458b8}
+#side{position:fixed;right:12px;top:12px;width:284px;display:grid;gap:10px}#side .box{position:relative}#ride,#fold{display:none}a{color:#2458b8}
 #own{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;margin-top:7px}
 .row{display:flex;gap:10px;align-items:center}.row input{flex:1;min-width:0}
 output{min-width:42px;text-align:right}
@@ -30,7 +30,7 @@ output{min-width:42px;text-align:right}
 #tools,#layers{display:flex;gap:4px;padding:8px}#tools{right:12px;bottom:12px}#layers{right:12px;bottom:76px}
 #tools button{min-width:37px;padding:3px 6px}
 #card{left:12px;bottom:12px;width:310px;max-height:calc(100vh - 210px);overflow:auto}
-#card .m,.m{color:var(--mute)}#card .x{position:absolute;right:9px;top:9px;min-height:28px;padding:0 8px}
+#card .m,.m{color:var(--mute)}.x{position:absolute;right:9px;top:9px;min-height:28px;padding:0 8px}#permit h2,#bins h2{padding-right:34px}
 #card h2{padding-right:34px}#card h3{font-weight:700;font-size:15px;margin:9px 0 2px;padding-top:7px;border-top:2px solid var(--in)}
 #card .case{margin:6px 0;padding-left:16px;position:relative}#card .case i{position:absolute;left:0;top:5px}
 i{display:inline-block;width:12px;height:12px;border-radius:4px;border:0;margin-right:6px}
@@ -55,3 +55,16 @@ h1,h2,button,output,#card h3{font-family:'Baloo 2',Nunito,system-ui,sans-serif}h
 .gunb{margin:8px 0}.gunb a{font-weight:700}.gunb p{margin:3px 0 0}
 #head .by{margin:2px 0 6px;font-size:13px;color:var(--mute)}
 #about h2~h2{margin-top:14px}
+/* telefon: niższe panele, a w czasie jazdy ze śmieciarką tylko jeden pasek */
+@media(max-width:700px),(max-height:500px){
+ #sub{display:none}#head .by{font-size:11.5px;white-space:nowrap}
+ #head:focus-within{width:calc(100vw - 24px);max-width:420px;z-index:2}
+ .x{min-height:36px;min-width:36px;font-size:18px;right:7px;top:7px}
+ #permit h2,#bins h2{min-height:36px;padding-top:7px}
+ #fold{display:block;width:100%;margin-top:6px;min-height:32px}.folded #own{display:none}
+ .ride #head,.ride #side,.ride #layers,.ride #tools{display:none}
+ .ride #ride{display:flex;gap:6px;align-items:center;left:12px;right:12px;bottom:12px;max-width:460px;margin:auto;padding:8px 8px 8px 14px}
+ #rideT{flex:1;margin:0;line-height:1.2}#ride button{min-width:42px;min-height:42px}#rideX{font-size:20px}
+ .ride #card{bottom:84px}
+}
+@media(max-height:500px){#side{max-height:calc(100vh - 150px);overflow:auto}#card{max-height:calc(100vh - 24px)}}

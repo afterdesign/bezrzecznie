@@ -575,9 +575,12 @@ function drawWaste(dt) {
   });
   W0.trM.count = m; W0.trM.instanceMatrix.needsUpdate = true; if (m) W0.trM.instanceColor.needsUpdate = true;
   if (W0.follow) { if (m) { goal.x = view.x = W0.trucks[0].x; goal.z = view.z = W0.trucks[0].z; wake(); } else setFollow(false); }
+  if (W0.ride && !m) setRide(false); // koniec objazdu
 }
 const dayName = (d, long) => new Date(d + 'T12:00').toLocaleDateString('pl-PL', { weekday: long ? 'long' : 'short', day: 'numeric', month: long ? 'long' : 'short' });
-function setFollow(on) { waste.follow = on; $('wGo').setAttribute('aria-pressed', on); $('wGo').textContent = on ? 'Jedziesz ze śmieciarką' : 'Jedź ze śmieciarką'; }
+function setFollow(on) { waste.follow = on; $('wGo').setAttribute('aria-pressed', on); $('wGo').textContent = on ? 'Jedziesz ze śmieciarką' : 'Jedź ze śmieciarką'; if (on) setRide(true); $('rideB').hidden = on; }
+// na telefonie w czasie jazdy zostaje sam pasek; przesunięcie mapy tylko odczepia kamerę
+function setRide(on) { waste.ride = on; document.body.classList.toggle('ride', on); if (on) { closeCard(); foldOwn(true); } }
 function wasteDays() { const today = isoDay(new Date()), all = [...new Set(trash.grupy.flatMap(g => Object.keys(g[1])))].filter(d => d >= today).sort(); return { today, tomorrow: isoDay(new Date(), 1), next: all.filter(d => kindsAll(d).length) }; }
 function wasteText() {
   if (!waste.day) return; const { today, tomorrow, next } = wasteDays(), d = waste.day, kinds = kindsAll(d), box = $('wKinds'); box.textContent = '';
@@ -585,11 +588,12 @@ function wasteText() {
   for (const k of kinds) { const p = el('p'), i = el('i'); i.style.background = BINC[k]; p.append(i, k); box.append(p); }
   const later = next.find(q => q > d), streetsN = trash.grupy.filter((_, g) => kindsOn(d, g).length).reduce((n, g) => n + g[0].length, 0), sec = wasteNow().sec, fin = sec > waste.total + (kinds.length - 1) * waste.GAP;
   $('wInfo').textContent = !kinds.length ? 'Tego dnia nic nie odbierają.' + (later ? ` Najbliższy odbiór: ${dayName(later)}, ${kindsAll(later).join(' i ')}.` : '') : fin ? 'Objazd zakończony.' : sec < 0 ? `Pojemniki czekają przed ${nf.format(waste.left)} budynkami na ${streetsN} ulicach.` : `Zostało ${nf.format(waste.left)} z ${nf.format(waste.bins.length)} budynków.`;
+  $('rideT').textContent = `${kinds.join(' i ')}: zostało ${nf.format(waste.left)} z ${nf.format(waste.bins.length)}`;
   $('wGo').hidden = !kinds.length || (fin && state.live && d === today);
   document.querySelectorAll('#wDays button').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === d));
 }
 function wasteOpen(on) {
-  $('tW').setAttribute('aria-pressed', on); $('bins').hidden = !on; waste.key = ''; setFollow(false);
+  $('tW').setAttribute('aria-pressed', on); $('bins').hidden = !on; waste.key = ''; setFollow(false); setRide(false); if (on) foldOwn(true);
   if (!on) { waste.day = null; return wake(); }
   const { today, tomorrow, next } = wasteDays(), box = $('wDays'); box.textContent = '';
   const add = (d, a, b) => { const q = el('button', a); q.dataset.d = d; if (b) q.append(el('small', b)); const dots = el('span'); for (const k of kindsAll(d)) { const i = el('i'); i.style.background = BINC[k]; dots.append(i); } q.append(dots); q.setAttribute('aria-label', `${a} ${b || ''}: ${kindsAll(d).join(' i ') || 'brak odbioru'}`); box.append(q); };
@@ -599,10 +603,13 @@ function wasteOpen(on) {
 }
 if (waste) {
   $('tW').onclick = () => { const on = $('bins').hidden; if (on && pf.on) $('tP').click(); wasteOpen(on); };
-  $('wDays').onclick = e => { const b = e.target.closest('button'); if (b) { waste.day = b.dataset.d; waste.key = ''; setFollow(false); wasteText(); wake(); } };
+  $('wDays').onclick = e => { const b = e.target.closest('button'); if (b) { waste.day = b.dataset.d; waste.key = ''; setFollow(false); setRide(false); wasteText(); wake(); } };
+  $('wX').onclick = () => wasteOpen(false);
+  $('rideI').onclick = () => zoomAt(.6); $('rideO').onclick = () => zoomAt(1 / .6); $('rideB').onclick = () => { goal.mpp = Math.min(goal.mpp, .15); setFollow(true); wake(); };
+  $('rideX').onclick = () => { const back = waste.wasLive; wasteOpen(false); if (back && !state.live) document.querySelector('#mode [data-m=live]').click(); };
   $('wGo').onclick = () => {
-    if (waste.follow) return setFollow(false);
-    const { sec } = wasteNow(); if (sec < 0 || sec > waste.total) { if (state.live) document.querySelector('#mode [data-m=own]').click(); state.sec = waste.T0 + 5400; apply(); waste.key = ''; }
+    if (waste.follow) { setRide(false); return setFollow(false); }
+    waste.wasLive = state.live; const { sec } = wasteNow(); if (sec < 0 || sec > waste.total) { if (state.live) document.querySelector('#mode [data-m=own]').click(); state.sec = waste.T0 + 5400; apply(); waste.key = ''; }
     waste.trucks.forEach(c => { c.x = null; }); drawWaste(0); goal.mpp = Math.min(goal.mpp, .075); setFollow(true); wake();
   };
 } else $('tW').hidden = true;
@@ -714,9 +721,10 @@ const clampGoal = () => { goal.x = clamp(goal.x, -W / 2 + 100, W / 2 - 100); goa
 const zoomAt = (f, px = innerWidth / 2, py = innerHeight / 2) => { const [gx, gz] = toGround(px, py), n = clamp(goal.mpp * f, MINM, MAXM), k = n / view.mpp; goal.x = gx + (view.x - gx) * k; goal.z = gz + (view.z - gz) * k; goal.mpp = n; clampGoal(); };
 const ptr = new Map(); let moved = 0;
 canvas.addEventListener('contextmenu', e => e.preventDefault());
-canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); if (ptr.size === 1) moved = 0; if (waste?.follow) setFollow(false); canvas.classList.add('drag'); });
+canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); if (ptr.size === 1) moved = 0; canvas.classList.add('drag'); });
 canvas.addEventListener('pointermove', e => {
   const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; moved += Math.abs(dx) + Math.abs(dy);
+  if (waste?.follow && ptr.size === 1 && moved > 8 && !(e.buttons & 2 || e.shiftKey)) setFollow(false); // stuknięcie, zbliżanie i obrót nie przerywają jazdy
   if (ptr.size === 2) {
     const o = [...ptr].find(([id]) => id !== e.pointerId)[1], d0 = Math.hypot(p[0] - o[0], p[1] - o[1]), d1 = Math.hypot(e.clientX - o[0], e.clientY - o[1]);
     const a0 = Math.atan2(p[1] - o[1], p[0] - o[0]), a1 = Math.atan2(e.clientY - o[1], e.clientX - o[0]);
@@ -774,7 +782,8 @@ function apply() {
   const hm = `${String(state.sec / 3600 | 0).padStart(2, '0')}:${String(state.sec / 60 % 60 | 0).padStart(2, '0')}`;
   $('clock').textContent = hm; $('time').value = state.sec / 60 | 0;
   const w = state.real;
-  $('wx').textContent = !state.live ? 'Autobusy według rozkładu na dziś' : `${hm} · ` + (w ? `${nf.format(Math.round(w.t))}°C, ${w.d}, wiatr ${Math.round(w.wind)} km/h` : 'pogoda niedostępna');
+  const folded = document.body.classList.contains('folded'); $('fold').hidden = state.live; $('fold').textContent = folded ? 'Zmień porę i pogodę' : 'Zwiń'; $('fold').setAttribute('aria-expanded', !folded);
+  $('wx').textContent = !state.live ? (folded ? `${hm} · autobusy według rozkładu` : 'Autobusy według rozkładu na dziś') : `${hm} · ` + (w ? `${nf.format(Math.round(w.t))}°C, ${w.d}, wiatr ${Math.round(w.wind)} km/h` : 'pogoda niedostępna');
   document.querySelectorAll('#season button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.s === state.season));
   document.querySelectorAll('#weather button').forEach(b => b.setAttribute('aria-pressed', b.dataset.w === state.wx));
   document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.m === 'live') === state.live));
@@ -788,8 +797,10 @@ async function pollWeather() {
   } catch { state.real = null; }
   apply();
 }
+function foldOwn(on) { document.body.classList.toggle('folded', on); apply(); }
+$('fold').onclick = () => foldOwn(!document.body.classList.contains('folded'));
 function clockLive() { const n = new Date(); state.date = n; state.sec = n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds() + n.getMilliseconds() / 1000; }
-$('mode').onclick = e => { const b = e.target.closest('button'); if (!b) return; state.live = b.dataset.m === 'live'; if (state.live) { clockLive(); pollWeather(); pollBus(); } else { state.season = seasonOf(new Date()); state.wx = state.season === 3 ? 'cloud' : 'sun'; if (state.sec < 25200 || state.sec > 61200) state.sec = 43200; } apply(); };
+$('mode').onclick = e => { const b = e.target.closest('button'); if (!b) return; state.live = b.dataset.m === 'live'; document.body.classList.remove('folded'); if (state.live) { clockLive(); pollWeather(); pollBus(); } else { state.season = seasonOf(new Date()); state.wx = state.season === 3 ? 'cloud' : 'sun'; if (state.sec < 25200 || state.sec > 61200) state.sec = 43200; } apply(); };
 $('season').onclick = e => { const b = e.target.closest('button'); if (b) { state.season = +b.dataset.s; apply(); } };
 $('weather').onclick = e => { const b = e.target.closest('button'); if (b) { state.wx = b.dataset.w; apply(); } };
 $('time').oninput = e => { state.sec = +e.target.value * 60; apply(); };
@@ -884,7 +895,8 @@ get('stan.json').then(j => { $('gdate').textContent = dpl(j.gunb); }).catch(() =
 $('info').onclick = () => $('about').showModal();
 const press = (id, f) => { $(id).onclick = () => { const v = $(id).getAttribute('aria-pressed') !== 'true'; $(id).setAttribute('aria-pressed', v); f(v); wake(); }; };
 let showNames = true;
-press('tP', v => { pf.on = v; if (v && waste?.day) wasteOpen(false); $('permit').hidden = !v; buildPermits(); if (v && goal.mpp < .3) { goal.mpp = .5; clampGoal(); } });
+press('tP', v => { pf.on = v; if (v && waste?.day) wasteOpen(false); $('permit').hidden = !v; if (v) foldOwn(true); buildPermits(); if (v && goal.mpp < .3) { goal.mpp = .5; clampGoal(); } });
+$('pX').onclick = () => $('tP').click();
 press('tB', v => { routes.visible = v; }); press('tC', v => { showCars = v; }); press('tN', v => { showNames = v; });
 $('from').value = pf.from; $('from').oninput = e => { pf.from = +e.target.value; buildPermits(); }; $('infra').onchange = e => { pf.infra = e.target.checked; buildPermits(); };
 

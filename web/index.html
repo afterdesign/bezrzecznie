@@ -37,6 +37,7 @@
   <section class="box" id="light" aria-label="Czas i pogoda">
     <div class="seg two" id="mode"><button data-m="live">Na żywo</button><button data-m="own">Własne</button></div>
     <p id="wx" aria-live="polite"></p>
+    <button id="fold" hidden aria-controls="own"></button>
     <div id="own" hidden>
       <div class="row"><input id="time" type="range" min="0" max="1439" step="1" aria-label="Godzina"><output id="clock"></output></div>
       <div class="seg" id="season"><button data-s="0">wiosna</button><button data-s="1">lato</button><button data-s="2">jesień</button><button data-s="3">zima</button></div>
@@ -45,7 +46,7 @@
   </section>
 
   <section class="box" id="permit" hidden aria-label="Pozwolenia na budowę">
-    <h2>Pozwolenia na budowę</h2>
+    <h2>Pozwolenia na budowę</h2><button class="x" id="pX" aria-label="Zamknij pozwolenia">×</button>
     <ul class="key"><li><i class="k1"></i>decyzja wydana</li><li><i class="k2"></i>zgłoszenie bez sprzeciwu</li><li><i class="k3"></i>w trakcie <span id="pend"></span></li></ul>
     <div class="row"><label for="from">Od roku</label><input id="from" type="range" min="2016" max="2026" step="1"><output id="fromL"></output></div>
     <label class="chk"><input type="checkbox" id="infra"> także sieci i instalacje</label>
@@ -54,7 +55,7 @@
   </section>
 
   <section class="box" id="bins" hidden aria-label="Wywóz odpadów">
-    <h2>Wywóz odpadów</h2>
+    <h2>Wywóz odpadów</h2><button class="x" id="wX" aria-label="Zamknij wywóz odpadów">×</button>
     <div class="seg" id="wDays"></div>
     <div id="wKinds" aria-live="polite"></div>
     <p id="wInfo" class="m"></p>
@@ -80,6 +81,13 @@
     <button id="home" title="Cała wieś (0)" aria-label="Cała wieś">⌂</button>
     <button id="info" title="O mapie i źródła danych" aria-label="O mapie i źródła danych">i</button>
   </nav>
+
+  <section class="box" id="ride" aria-label="Jazda ze śmieciarką">
+    <p id="rideT"></p>
+    <button id="rideB">Wróć</button>
+    <button id="rideO" aria-label="Oddal">−</button><button id="rideI" aria-label="Przybliż">+</button>
+    <button id="rideX" aria-label="Zakończ jazdę">×</button>
+  </section>
 
   <p class="box" id="note" role="status" hidden></p>
 
