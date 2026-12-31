@@ -94,6 +94,7 @@
   <dialog id="about" class="box">
     <h2>O mapie</h2>
     <p>Autor: Rafał Malinowski, <a href="https://malinowski.dev/" target="_blank" rel="author noopener">malinowski.dev</a>. Kod jest na <a href="https://github.com/afterdesign/bezrzecznie" target="_blank" rel="noopener">GitHubie</a>. To prywatny projekt, nie strona gminy.</p>
+    <p>Dane mają charakter informacyjny i mogą być nieaktualne lub niepełne. Mapa nie jest dokumentem urzędowym: pozwolenia, granice działek i terminy wywozu sprawdź u źródła.</p>
     <h2>Skąd są dane</h2>
     <ul>
       <li>Budynki i działki: ewidencja gruntów i budynków powiatu polickiego (wgkik.policki.pl), uzupełniona z OpenStreetMap</li>
@@ -107,10 +108,13 @@
     </ul>
     <p>Auta i śmieciarka to symulacja, nie pomiar ruchu. Umowne są też kolory ścian, okna, drzwi, kominy, wygląd witryn i światła. Nazwy na szyldach pochodzą z OpenStreetMap.</p>
     <p>„Zlokalizuj mnie” pyta przeglądarkę o zgodę. Położenie jest używane tylko na tej stronie i nigdzie nie jest wysyłane ani zapisywane.</p>
+    <p>Odwiedziny liczy Cloudflare Web Analytics, bez ciasteczek. Szczegóły: <a href="https://malinowski.dev/privacy/" target="_blank" rel="noopener">Prywatność</a>.</p>
     <form method="dialog"><button>Zamknij</button></form>
   </dialog>
   <noscript><p class="box" style="left:12px;top:12px">Mapa wymaga włączonego JavaScriptu.</p></noscript>
   <div id="load">Wczytuję Bezrzecze…</div>
   <script type="module" src="app.js"></script>
+  <!-- Cloudflare Web Analytics, bez ciasteczek; spa: false, bo inaczej każde przesunięcie mapy liczy się jako odsłona -->
+  <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "f809f18202604c45bffd3339bd3a7e04", "spa": false}'></script>
 </body>
 </html>
