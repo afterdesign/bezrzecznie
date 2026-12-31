@@ -19,7 +19,12 @@ BEZ_DRZEW = {"1819": 12}
 # pojedyncze drzewa do usunięcia: x, z na mapie (te same co w adresie strony)
 WYCIETE = [(176.8, -64.8)]  # zasłaniało Fit Cake
 # lokale stojące w innym miejscu niż w OSM: id punktu -> x, z na mapie; witryna trafia na najbliższą ścianę
-MIEJSCA = {"n12346831794": (176.2, -77.3)}  # Fit Cake: środek ściany od ulicy Górnej
+MIEJSCA = {"n12346831794": (176.2, -77.3),  # Fit Cake: środek ściany od ulicy Górnej
+           "n2912426485": (748.2, -272.9)}  # Żabka, Bukszpanowa 38: ściana od podjazdu
+# lokale, które zmieniły najemcę: id punktu w OSM -> co tam teraz jest
+ZMIENIONE = {"n2912426485": {"name": "Żabka", "shop": "convenience"}}  # w OSM pusty lokal po Carrefourze
+# lokale, których w OSM nie ma: nazwa, rodzaj, x, z na mapie; położenie z listy sklepów na zabka.pl
+NOWE = [("Żabka", "convenience", 42.9, -396.3)]  # Górna 18B
 
 
 def popraw(feats):
@@ -32,6 +37,7 @@ def popraw(feats):
     for t, g, i in feats:
         if t.get("name") in NAZWY:
             t = dict(t, name=NAZWY[t["name"]])
+        t = ZMIENIONE.get(i, t)
         if i in MIEJSCA:
             g = Point(CE + MIEJSCA[i][0], CN - MIEJSCA[i][1])
         if i in UKONCZONE:
@@ -39,6 +45,7 @@ def popraw(feats):
         elif t.get("highway") == "construction" and any(d.intersects(g) for d in done):
             t = dict(t, highway=t.get("construction", "service"))
         out.append((t, g, i))
+    out += [({"name": n, "shop": k}, Point(CE + x, CN - z), f"nowy{q}") for q, (n, k, x, z) in enumerate(NOWE)]
     return out
 
 
