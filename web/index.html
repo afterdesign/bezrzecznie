@@ -37,6 +37,7 @@
   <section class="box" id="light" aria-label="Czas i pogoda">
     <div class="seg two" id="mode"><button data-m="live">Na żywo</button><button data-m="own">Własne</button></div>
     <p id="wx" aria-live="polite"></p>
+    <div id="ny" hidden><p id="nyT"></p><button id="nyB">🎆 Pokaż fajerwerki</button></div>
     <button id="fold" hidden aria-controls="own"></button>
     <div id="own" hidden>
       <div class="row"><input id="time" type="range" min="0" max="1439" step="1" aria-label="Godzina"><output id="clock"></output></div>
@@ -107,6 +108,7 @@
       <li>Rysowanie: three.js (MIT). Czcionki: Baloo 2 i Nunito (SIL OFL)</li>
     </ul>
     <p>Auta i śmieciarka to symulacja, nie pomiar ruchu. Umowne są też kolory ścian, okna, drzwi, kominy, wygląd witryn i światła. Nazwy na szyldach pochodzą z OpenStreetMap.</p>
+    <p>Fajerwerki 31 grudnia i 1 stycznia to tylko ozdoba.</p>
     <p>„Zlokalizuj mnie” pyta przeglądarkę o zgodę. Położenie jest używane tylko na tej stronie i nigdzie nie jest wysyłane ani zapisywane.</p>
     <p>Odwiedziny liczy Cloudflare Web Analytics, bez ciasteczek. Szczegóły: <a href="https://malinowski.dev/privacy/" target="_blank" rel="noopener">Prywatność</a>.</p>
     <form method="dialog"><button>Zamknij</button></form>

@@ -666,13 +666,13 @@ const blur = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uni
     vec3 g(vec2 o){ vec3 c = texture2D(tC, vUv + o).rgb; return uTh > 0. ? c * smoothstep(uTh, uTh + .5, max(c.r, max(c.g, c.b))) : c; }
     void main(){ vec3 c = g(vec2(0.)) * .2; c += (g(uD * 1.4) + g(-uD * 1.4)) * .17; c += (g(uD * 3.3) + g(-uD * 3.3)) * .12; c += (g(uD * 5.2) + g(-uD * 5.2)) * .07; c += (g(uD * 7.1) + g(-uD * 7.1)) * .04; gl_FragColor = vec4(min(c, vec3(4.)), 1.); }` });
 const post = new THREE.ShaderMaterial({
-  uniforms: { ...U, tC: { value: rt.texture }, tB: { value: b2.texture }, tD: { value: rt.depthTexture }, uNF: { value: new THREE.Vector3() }, uHaze: { value: new THREE.Color() }, uS: { value: 1 }, uRain: { value: 0 }, uFlake: { value: 0 }, uFog: { value: 0 }, uPan: { value: new THREE.Vector2() } }, depthTest: false, depthWrite: false, vertexShader: VS,
-  fragmentShader: `uniform sampler2D tC, tB, tD; uniform vec3 uNF, uHaze; uniform float uS, uRain, uFlake, uFog, uT, uNight; uniform vec2 uPan; varying vec2 vUv;
+  uniforms: { ...U, tC: { value: rt.texture }, tB: { value: b2.texture }, tD: { value: rt.depthTexture }, uNF: { value: new THREE.Vector3() }, uHaze: { value: new THREE.Color() }, uS: { value: 1 }, uRain: { value: 0 }, uFlake: { value: 0 }, uFog: { value: 0 }, uPan: { value: new THREE.Vector2() }, uGlow: { value: new THREE.Color(0, 0, 0) } }, depthTest: false, depthWrite: false, vertexShader: VS,
+  fragmentShader: `uniform sampler2D tC, tB, tD; uniform vec3 uNF, uHaze; uniform vec3 uGlow; uniform float uS, uRain, uFlake, uFog, uT, uNight; uniform vec2 uPan; varying vec2 vUv;
     float h2(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y); }
     void main(){
       vec3 c = texture2D(tC, vUv).rgb; float d = texture2D(tD, vUv).r, z = uNF.x * uNF.y / (uNF.y - d * (uNF.y - uNF.x));
       if (d < 1.) c = mix(c, uHaze, smoothstep(1.02, 1.75, z / uNF.z) * .55);
-      c += texture2D(tB, vUv).rgb * mix(.35, .9, uNight);
+      c *= 1. + uGlow; c += texture2D(tB, vUv).rgb * mix(.35, .9, uNight);
       if (uFog > 0.) c = mix(c, uHaze, uFog);
       vec2 f = gl_FragCoord.xy / uS;
       if (uRain > 0.) for (int i = 0; i < 2; i++) { float k = float(i), sp = 620. + k * 220.; vec2 q = f + uPan * (.6 + k * .3) + vec2(-f.y * .16, 0.); q.y += uT * sp; vec2 g = vec2(13. + k * 7., 120. + k * 50.); q.y += h2(vec2(floor(q.x / g.x), k)) * 700.; vec2 id = floor(q / g), m = mod(q, g); float l = 20. + k * 10.; if (h2(id + k * 17.) < uRain) c = mix(c, vec3(.80, .90, 1.), smoothstep(1.2, .3, abs(m.x - 2.)) * smoothstep(0., l, m.y) * step(m.y, l) * .42); }
@@ -751,6 +751,7 @@ const orderSolids = () => { for (const o of solids) o.renderOrder = pf.on ? 0 : 
 orderSolids();
 
 // ---------- czas, światło, pogoda ----------
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const state = { live: true, sec: 0, date: new Date(), season: 1, wx: 'sun', real: null };
 const DAY = [118, 190, 285, 15];
 function sunAt(day, minutes) {
@@ -787,7 +788,7 @@ function apply() {
   document.querySelectorAll('#season button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.s === state.season));
   document.querySelectorAll('#weather button').forEach(b => b.setAttribute('aria-pressed', b.dataset.w === state.wx));
   document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.m === 'live') === state.live));
-  $('own').hidden = state.live; wake();
+  $('own').hidden = state.live; nyText(); wake();
 }
 async function pollWeather() {
   try {
@@ -804,6 +805,52 @@ $('mode').onclick = e => { const b = e.target.closest('button'); if (!b) return;
 $('season').onclick = e => { const b = e.target.closest('button'); if (b) { state.season = +b.dataset.s; apply(); } };
 $('weather').onclick = e => { const b = e.target.closest('button'); if (b) { state.wx = b.dataset.w; apply(); } };
 $('time').oninput = e => { state.sec = +e.target.value * 60; apply(); };
+
+// ---------- sylwester: 31 grudnia i 1 stycznia, a z ?sylwester w adresie zawsze ----------
+const nyForce = new URLSearchParams(location.search).has('sylwester');
+function nyDay() { const d = new Date(), m = d.getMonth(), n = d.getDate(); return m === 11 && n === 31 ? { eve: true, year: d.getFullYear() + 1 } : m === 0 && n === 1 ? { eve: false, year: d.getFullYear() } : nyForce ? { eve: m > 5, far: true, year: d.getFullYear() + (m > 5) } : null; }
+const nyNight = () => { const d = nyDay(); return d && !calm.matches && (state.sec > 57600 || state.sec < 10800) && U.uNight.value > .5 && !(state.live && d.eve && !d.far && state.sec < 43200) ? d : null; };
+function nyText() {
+  const d = nyDay(); $('ny').hidden = !d; if (!d) return; const m = Math.ceil((86400 - state.sec) / 60);
+  $('nyT').textContent = d.eve && !d.far && state.live ? `Do Nowego Roku: ${m >= 60 ? `${m / 60 | 0} h ` : ''}${m % 60} min` : `Szczęśliwego Nowego Roku ${d.year}!`;
+  $('nyB').hidden = calm.matches || !state.live;
+}
+$('nyB').onclick = () => { state.live = false; state.season = 3; state.wx = 'sun'; state.sec = 86389; document.body.classList.add('folded'); closeCard(); goal.mpp = Math.max(goal.mpp, 110 / innerHeight); clampGoal(); apply(); };
+const fire = (() => { // każda rakieta to 90 iskier po 4 punkty smugi; ruch liczy karta
+  const S = 14, N = 90, K = 4, n = S * N * K, dirs = new Float32Array(n * 3), kd = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const q = i / K | 0, j = q % N, y = 1 - 2 * (j + .5) / N, a = j * 2.39996, w = Math.sqrt(1 - y * y), v = .86 + .14 * vhash(q, 7);
+    dirs.set([Math.cos(a) * w * v, y * v, Math.sin(a) * w * v], i * 3); kd.set([q / N | 0, i % K, vhash(q, 3)], i * 3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(dirs, 3)); g.setAttribute('kd', new THREE.BufferAttribute(kd, 3));
+  const A = Array.from({ length: S }, () => new THREE.Vector4(0, -999, 0, 99)), B = Array.from({ length: S }, () => new THREE.Vector4(1, 0, 0, 1)), C = Array.from({ length: S }, () => new THREE.Color()), D = Array.from({ length: S }, () => new THREE.Color());
+  const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uA: { value: A }, uB: { value: B }, uC: { value: C }, uD: { value: D }, uDot: { value: 3 } },
+    vertexShader: `attribute vec3 kd; uniform vec4 uA[${S}], uB[${S}]; uniform vec3 uC[${S}], uD[${S}]; uniform float uDot; varying vec3 vC;
+      void main(){ int s = int(kd.x + .5); vec4 a = uA[s], b = uB[s]; float up = 1.1, life = b.z, t = a.w - kd.y * .05, r = kd.z; vec3 p = a.xyz; float f, z = 1. - kd.y * .17;
+        if (a.w < up) { float k = clamp((t - r * .22) / up, 0., 1.); p.y -= b.w * (1. - k) * (1. - k); p.xz += position.xz * b.x * .012; f = step(.001, k) * (1. - r * .8) * .5; vC = vec3(1.1, .75, .4) * f; }
+        else { float e = max(t - up, 0.), k = 1. - exp(-e * (b.y > 1.5 ? 1.7 : 2.8)); vec3 d = position; if (b.y > .5 && b.y < 1.5) d = normalize(vec3(d.x, d.y * .16, d.z));
+          p += d * b.x * k; p.y -= b.x * (b.y > 1.5 ? .20 : .09) * e * e; f = smoothstep(life, life * .35, e + r * .5) * z; if (b.y > 1.5) f *= .75 + .5 * step(.5, fract(r * 9. + e * 5.));
+          vC = mix(uC[s], uD[s], b.y > 1.5 ? 0. : step(.5, r)) * f * 2.9 + vec3(1.2) * exp(-e * 7.) * f; }
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); gl_PointSize = f > .01 ? max(1.5, uDot * z) : 0.; if (f <= .01) gl_Position = vec4(2., 2., 2., 1.); }`,
+    fragmentShader: 'varying vec3 vC; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vC * smoothstep(1., .25, d), 1.); }' }));
+  m.frustumCulled = false; m.renderOrder = 60; m.visible = false; scene.add(m);
+  const PAL = ['#ff4d5e', '#ffb52e', '#4fd08a', '#4aa8ff', '#c06bff', '#ff7ad0', '#ffe9b0'], glow = post.uniforms.uGlow.value, rnd = (a, b) => a + Math.random() * (b - a); let next = 0, slot = 0, count = -1, dim = 0;
+  function launch() {
+    const h = view.mpp * innerHeight, w = Math.min(view.mpp * innerWidth, h * 2.2), a = rnd(-.42, .42) * w, b = rnd(-.55, .3) * h, x = view.x + right.x * a - Math.sin(view.az) * b, z = view.z + right.z * a - Math.cos(view.az) * b, H = clamp(h * rnd(.2, .34), 20, 260), k = Math.random(), i = slot++ % S;
+    A[i].set(x, ground(clamp(x, -W / 2 + 9, W / 2 - 9), clamp(z, -H0, H0)) + H, z, 0); B[i].set(clamp(h * rnd(.12, .2), 8, 150), k < .55 ? 0 : k < .75 ? 1 : 2, k < .75 ? 2.1 : 3.2, H * .9);
+    C[i].set(k < .75 ? PAL[Math.random() * PAL.length | 0] : '#ffc766'); D[i].set(PAL[Math.random() * PAL.length | 0]);
+  }
+  const H0 = H / 2 - 9;
+  return dt => {
+    const d = nyNight(), left = 86400 - state.sec, c = d && (d.eve || !state.live) && left <= 10 ? Math.ceil(left) : 0;
+    if (c !== count) { if (c) say(`${c}…`); else if (count === 1 && d) { say(`Szczęśliwego Nowego Roku ${d.year}! 🎆`); for (let i = 0; i < 6; i++) launch(); apply(); } count = c; }
+    dim += ((d ? .42 : 0) - dim) * Math.min(dt * 2, 1); glow.setRGB(0, 0, 0); let on = 0; // ciemniejsza noc, żeby iskry było widać na śniegu
+    for (let i = 0; i < S; i++) { const a = A[i]; if (a.w > 6) continue; a.w += dt; on++; const e = a.w - 1.1; if (e > 0) { const f = Math.min(e * 5, 1) * Math.exp(-e * 2.2) * .22; glow.r += C[i].r * f; glow.g += C[i].g * f; glow.b += C[i].b * f; } }
+    for (const k of ['r', 'g', 'b']) glow[k] = Math.min(glow[k], .5) - dim;
+    if (d && !c && (next -= dt) < 0) { launch(); next = rnd(.5, 1.5) * (state.sec < 1800 ? .42 : 1.7); }
+    m.visible = on > 0; m.material.uniforms.uDot.value = clamp(innerHeight * .009, 5.5, 10) * sharp;
+  };
+})();
 
 // ---------- karty ----------
 const TYPE = { swimming_pool: 'pływalnia', residential: 'budynek mieszkalny', house: 'dom', detached: 'dom wolnostojący', semidetached_house: 'bliźniak', terrace: 'zabudowa szeregowa', apartments: 'budynek wielorodzinny', garage: 'garaż', garages: 'garaże', manufacture: 'budynek gospodarczy lub produkcyjny', service: 'budynek techniczny', outbuilding: 'budynek niemieszkalny', construction: 'w budowie', church: 'kościół', school: 'szkoła', education: 'oświata', retail: 'handel i usługi', supermarket: 'supermarket', commercial: 'usługi', office: 'biuro', warehouse: 'magazyn', industrial: 'budynek przemysłowy', shed: 'szopa', roof: 'wiata' };
@@ -977,7 +1024,6 @@ function drawMe() {
 
 // ---------- pętla ----------
 let badgeKey = '', slow = 16, prev = performance.now(), last = performance.now(), hashT = 0, shown = 0, minute = -1;
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
 function frame(t) {
   requestAnimationFrame(frame);
   const dt = Math.min((t - last) / 1000, .1); if (dt < .012 && !dirty) return; last = t;
@@ -989,7 +1035,7 @@ function frame(t) {
   stepCars(calm.matches ? 0 : dt); drawBuses(dt); drawWaste(calm.matches ? 1 : dt); beams.count = nBeam; beams.instanceMatrix.needsUpdate = true;
   border.visible = view.mpp > .3; terrainLod(view.mpp > 1.2);
   if (routes.visible) buildRoutes(Math.max(1, Math.pow(1.4, Math.round(Math.log(view.mpp * 3.2) / Math.log(1.4)))));
-  place(); renderer.setRenderTarget(rt); renderer.render(scene, cam); finish();
+  place(); fire(dt); renderer.setRenderTarget(rt); renderer.render(scene, cam); finish();
   const bk = (waste ? [...badges, ...waste.badges] : badges).map(b => { const [x, y] = screen(b.x, ground(b.x, b.z) + 5, b.z); return x < -20 || x > innerWidth + 20 || y < -20 || y > innerHeight + 20 ? '' : `${Math.round(x * 2)},${Math.round(y * 2)},${b.lab || b.line}${b.plan}`; }).join();
   if (d || dirty > 0 || bk !== badgeKey) { badgeKey = bk; names(); drawMe(); } // napisy rysujemy tylko, gdy coś się przesunęło
  
