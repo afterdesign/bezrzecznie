@@ -94,6 +94,12 @@ Pliki GUNB zawierają tylko sprawy zakończone, a wyszukiwarka spraw w toku jest
 
 Działki pojawią się na pomarańczowo. Skrypt wypisze błędne daty i nieznane działki, a sprawę, która ma już decyzję, pominie.
 
+## Podzielone działki i linki do budynków
+
+GUNB zna numer działki z dnia decyzji. Podziały typu 623 → 623/1, 623/2 `permits.py` rozpoznaje sam (tylko dla budowy domów), pozostałe wpisz w słowniku `PODZIALY` w tym pliku.
+
+Link do budynku ma postać `https://bezrzecznie.pl/#dom=bazyliowa-6a`. Budynki bez adresu lub z powtórzonym adresem mają `#dom=nr-…` z numerem z ewidencji.
+
 ## Sklepy i budynki charakterystyczne
 
 `pipeline/places.py` zawiera kolory szyldów, rodzaje lokali i podział nowego kościoła na części. Lokale pochodzą z OpenStreetMap: brakujący sklep najlepiej dodać tam. Zmianę nazwy, lokale spoza OSM (w kolejności na ścianie) i wycięte drzewa wpisz w `pipeline/poprawki.py`.

@@ -71,3 +71,4 @@ h1,h2,button,output,#card h3{font-family:'Baloo 2',Nunito,system-ui,sans-serif}h
 #ny{margin-top:7px;padding-top:7px;border-top:1px solid #2b335022}#nyT{margin:0;font-weight:700}#nyB{width:100%;margin-top:6px;min-height:32px}
 .src{margin:7px 0 0;font-size:13px}
 .src a{white-space:nowrap}
+#card .link{width:100%;margin-top:9px;min-height:32px}

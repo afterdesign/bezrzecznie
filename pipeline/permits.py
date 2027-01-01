@@ -15,6 +15,11 @@ from common import CE, CN, OUT, RAW
 from egib import read
 
 
+# Działki podzielone po wydaniu decyzji, gdy z samego numeru nie widać następców (GUNB zna tylko stary numer).
+# Podziały typu 623 -> 623/1, 623/2 rozpoznajemy sami.
+PODZIALY = {"67/79": ["67/183", "67/184"]}  # bliźniak Bazyliowa 6 i 6A, między 67/78 a 67/80
+
+
 def rows(name):
     h, r = json.loads((RAW / f"gunb/{name}.json").read_text())
     return [dict(zip(h, x)) for x in r]
@@ -84,21 +89,34 @@ def main():
     pending = any(c["s"] == "w_toku" for c in cases.values())
     tree = shapely.STRtree(blds := [g for a, g in read("budynki") if a.get("RODZAJ") != "t"])
     items = sorted(cases.values(), key=lambda c: c["b"] or c["a"], reverse=True)
+    def today(n, homes):
+        """Dzisiejsze działki dla numeru z decyzji; drobnych robót nie przenosimy na wszystkie działki po podziale."""
+        if n in parcels:
+            return [n]
+        return PODZIALY.get(n) or ([p for p in parcels if p.startswith(n + "/")] if homes and "/" not in n else [])
+
     used, lost = {}, 0
     for i, c in enumerate(items):
         c["infra"] = 1 if c["k"] in ("VIII", "XXVI", "XXV", "IV", "XXVIII", "XXX") else 0
-        hit = [p for p in c["p"] if p in parcels]
+        hit = {p: n for n in reversed(c["p"]) for p in today(n, c["k"] == "I") if p in parcels}
         lost += not hit
-        for p in hit:
-            used.setdefault(p, []).append(i)
+        for p, n in hit.items():
+            used.setdefault(p, {})[i] = "" if p == n or p in c["p"] else n
     out = []
     for p, ids in used.items():
         g = parcels[p].simplify(.2)
         has = any(blds[j].intersection(g).area > .5 * blds[j].area for j in tree.query(g))
         c = g.representative_point()
-        out.append({"n": p, "c": ids, "b": int(has), "at": [round(c.x - CE, 1), round(CN - c.y, 1)], "area": round(g.area),
+        out.append({"n": p, "c": list(ids), **({"o": {i: n for i, n in ids.items() if n}} if any(ids.values()) else {}), "b": int(has), "at": [round(c.x - CE, 1), round(CN - c.y, 1)], "area": round(g.area),
                     "g": [v for x, y in g.exterior.coords for v in (round(x - CE, 1), round(CN - y, 1))]})
-    json.dump({"cases": items, "parcels": out, "pending": pending}, open(OUT / "permits.json", "w"), ensure_ascii=False, separators=(",", ":"))
+    # numer działki pod każdym budynkiem, w kolejności z buildings.json
+    nums, geoms = list(parcels), list(parcels.values())
+    pt = shapely.STRtree(geoms)
+    under = []
+    for b in json.loads((OUT / "buildings.json").read_text())["items"]:
+        h = pt.query(shapely.Point(CE + b["c"][0], CN - b["c"][1]), predicate="within")
+        under.append(nums[h[0]] if len(h) else "")
+    json.dump({"bld": under, "cases": items, "parcels": out, "pending": pending}, open(OUT / "permits.json", "w"), ensure_ascii=False, separators=(",", ":"))
     from collections import Counter
     print("sprawy", len(items), Counter(c["s"] for c in items), "działki na mapie", len(out), "sprawy bez dzisiejszej działki", lost)
     recent = [c for c in items if (c["b"] or c["a"]) >= "2024-01-01"]

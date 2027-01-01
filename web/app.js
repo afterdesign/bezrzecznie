@@ -868,12 +868,25 @@ const card = $('card'); let cardId = 0;
 function closeCard() { card.hidden = true; U.uSel.value = -1; cardId++; wake(); }
 function openCard(title) { card.textContent = ''; card.hidden = false; card.scrollTop = 0; cardId++; card.append(el('h2', title)); const x = el('button', '×', 'x'); x.setAttribute('aria-label', 'Zamknij'); x.onclick = closeCard; card.append(x); }
 const inRing = (g, x, z) => { let c = false; for (let i = 0, j = g.length - 2; i < g.length; j = i, i += 2) if (g[i + 1] > z !== g[j + 1] > z && x < (g[j] - g[i]) * (z - g[i + 1]) / (g[j + 1] - g[i + 1]) + g[i]) c = !c; return c; };
+const slug = s => fold(s).replace(/[^a-z0-9]+/g, '-'); let domKeys;
+const domKey = i => { if (!domKeys) { const n = {}; for (const b of items) if (b.adr) { const k = slug(b.adr); n[k] = (n[k] || 0) + 1; } domKeys = items.map(b => b.adr && n[slug(b.adr)] === 1 ? slug(b.adr) : 'nr-' + slug(String(b.id))); } return domKeys[i]; }; // adres, a gdy go brak lub się powtarza, numer budynku
+function linkBtn(i) {
+  const b = el('button', 'Kopiuj link do budynku', 'link'); b.onclick = async () => { const u = `${location.origin}${location.pathname}#dom=${domKey(i)}`; try { await navigator.clipboard.writeText(u); b.textContent = 'Skopiowano'; setTimeout(() => { b.textContent = 'Kopiuj link do budynku'; }, 2500); } catch { prompt('Link do budynku', u); } };
+  return b;
+}
+function openDom(h, move) { // otwiera kartę budynku z adresu strony; na telefonie budynek trafia nad kartę
+  const k = new URLSearchParams(h.slice(1)).get('dom'); if (!k) return; domKey(0); const i = domKeys.indexOf(k.toLowerCase()); if (i < 0) return say('Nie ma takiego budynku na mapie.');
+  const [x, z] = items[i].c; if (move) { const up = innerWidth <= 700 ? innerHeight * .17 * .1 / Math.sin(view.tilt) : 0; Object.assign(goal, { x: x + Math.sin(goal.az) * up, z: z + Math.cos(goal.az) * up, mpp: .1 }); clampGoal(); Object.assign(view, goal, { tilt: view.tilt }); } select(i, permits.parcels.find(p => inRing(p.g, x, z)));
+}
+function noPermit(n) {
+  card.append(el('h3', 'Działka ' + n), el('p', 'W plikach GUNB (od 2016 roku) nie ma pozwolenia ani zgłoszenia na ten numer działki. Mogło powstać wcześniej albo na numer sprzed podziału.', 'm'), gunbBox({ n }));
+}
 function parcelCard(p) {
   card.append(el('h3', `Działka ${p.n} · ${nf.format(p.area)} m²`));
-  const cs = p.c.map(i => permits.cases[i]);
+  const cs = p.c.map(i => ({ ...permits.cases[i], old: p.o?.[i] }));
   for (const c of cs.slice(0, 8)) {
     const d = el('div', null, 'case'); d.append(el('i', null, c.s), el('div', c.n || c.w));
-    d.append(el('div', c.s === 'wydane' ? `${STAT.wydane} ${dpl(c.b)}, wniosek z ${dpl(c.a)}` : `${STAT[c.s]}, złożone ${dpl(c.a)}`, 'm')); if (c.nr) d.append(el('div', 'Nr ' + c.nr, 'm')); card.append(d);
+    d.append(el('div', c.s === 'wydane' ? `${STAT.wydane} ${dpl(c.b)}, wniosek z ${dpl(c.a)}` : `${STAT[c.s]}, złożone ${dpl(c.a)}`, 'm')); if (c.nr) d.append(el('div', 'Nr ' + c.nr, 'm')); if (c.old) d.append(el('div', `Wydano dla działki ${c.old}, później podzielonej`, 'm')); card.append(d);
   }
   if (cs.length > 8) card.append(el('p', `i jeszcze ${cs.length - 8} starszych`, 'm'));
   card.append(gunbBox(p));
@@ -904,9 +917,9 @@ function select(i, p) {
     if (b.name && b.adr) card.append(el('p', b.adr)); if (b.shops?.length) card.append(el('p', 'W budynku: ' + b.shops.join(', '))); if (b.name || b.adr) card.append(el('p', type));
     card.append(el('p', `Wysokość ${nf.format(b.h)} m · obrys ${nf.format(b.area)} m²`), el('p', `Dach ${ROOF[b.roof]}` + (b.lv ? ` · kondygnacje: ${nf.format(b.lv)}` : '')),
       el('p', { 2024: 'Wysokość z pomiaru GUGiK, wrzesień 2024', 2022: 'Wysokość z pomiaru GUGiK, kwiecień 2022' }[b.src] || (b.src === 'osm' && 'Wysokość z OpenStreetMap, wygląd umowny') || 'Nowszy niż pomiar wysokości, bryła szacunkowa', 'm'));
-    if (b.adr && !NOBIN.has(b.t)) wasteCard(b.adr);
+    card.append(linkBtn(i)); if (b.adr && !NOBIN.has(b.t)) wasteCard(b.adr);
   } else openCard('Pozwolenia na budowę');
-  if (p) parcelCard(p);
+  if (p) parcelCard(p); else if (b && permits.bld?.length === items.length && permits.bld[i]) noPermit(permits.bld[i]);
 }
 function stopCard(s) {
   openCard(s.n); U.uSel.value = -1; const id = cardId; card.append(el('p', 'Przystanek ' + s.code + ' · linie ' + s.lines.join(', '), 'm'));
@@ -1039,10 +1052,11 @@ function frame(t) {
   const bk = (waste ? [...badges, ...waste.badges] : badges).map(b => { const [x, y] = screen(b.x, ground(b.x, b.z) + 5, b.z); return x < -20 || x > innerWidth + 20 || y < -20 || y > innerHeight + 20 ? '' : `${Math.round(x * 2)},${Math.round(y * 2)},${b.lab || b.line}${b.plan}`; }).join();
   if (d || dirty > 0 || bk !== badgeKey) { badgeKey = bk; names(); drawMe(); } // napisy rysujemy tylko, gdy coś się przesunęło
  
-  if (d || dirty > 0) { dirty--; clearTimeout(hashT); hashT = setTimeout(() => history.replaceState(null, '', `#x=${view.x.toFixed(0)}&z=${view.z.toFixed(0)}&m=${view.mpp.toFixed(3)}&a=${view.az.toFixed(2)}`), 400); }
+  if (d || dirty > 0) { dirty--; clearTimeout(hashT); hashT = setTimeout(() => history.replaceState(null, '', `#x=${view.x.toFixed(0)}&z=${view.z.toFixed(0)}&m=${view.mpp.toFixed(3)}&a=${view.az.toFixed(2)}${U.uSel.value >= 0 ? '&dom=' + domKey(U.uSel.value) : ''}`), 400); }
 }
 $('sub').textContent = `gmina Dobra · ${nf.format(items.length)} budynków`;
 clockLive(); buildPermits(); apply();
 await Promise.all([pollWeather(), pollBus()]);
 setInterval(pollWeather, 6e5); setInterval(pollBus, 1e4);
+openDom(location.hash, !start.has('x')); addEventListener('hashchange', () => openDom(location.hash, true));
 requestAnimationFrame(frame); $('load').hidden = true;
