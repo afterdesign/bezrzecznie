@@ -896,6 +896,13 @@ function parcelCard(p) {
 const ODPADY = 'https://malinowski.dev/odpady-kalendarz/', BINS = { 'Zmieszane': '#6B747D', 'BIO': '#8a6238', 'Papier': '#239CD9', 'Tworzywo sztuczne': '#F8C931', 'Szkło': '#3CA349' };
 const NOBIN = new Set(['garage', 'garages', 'shed', 'roof', 'outbuilding', 'service', 'church', 'school', 'education', 'supermarket', 'retail', 'commercial', 'office', 'warehouse', 'industrial', 'swimming_pool', 'construction']), wasteMem = {};
 const wasteGet = u => wasteMem[u] ??= fetch(ODPADY + u, { signal: AbortSignal.timeout(8000) }).then(r => { if (!r.ok) throw r.status; return r.text(); }).catch(e => { delete wasteMem[u]; throw e; });
+function calRow(path) { // subskrypcja pliku ulicy, więc nowe terminy dochodzą same
+  const u = new URL(path, ODPADY).href, cal = u.replace(/^https/, 'webcal'), d = el('div', null, 'cal'), row = el('div', null, 'seg');
+  const g = el('a', 'Google'), a = el('a', 'iPhone / Mac'), c = el('button', 'Kopiuj adres');
+  g.href = 'https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(cal); g.target = '_blank'; g.rel = 'noopener'; a.href = cal; c.title = 'Do Outlooka i innych kalendarzy';
+  c.onclick = async () => { try { await navigator.clipboard.writeText(u); c.textContent = 'Skopiowano'; setTimeout(() => { c.textContent = 'Kopiuj adres'; }, 2500); } catch { prompt('Adres kalendarza', u); } };
+  row.append(g, a, c); d.append(el('p', 'Dodaj terminy do kalendarza:'), row); return d;
+}
 async function wasteCard(adr) {
   const id = cardId, at = adr.lastIndexOf(' '), street = adr.slice(0, at), no = parseInt(adr.slice(at + 1)) || 0, box = el('div', null, 'waste'), src = $('bins').querySelector('.src').cloneNode(true); card.append(el('h3', 'Wywóz odpadów'), box, src); box.append(el('p', 'Wczytuję terminy…', 'm'));
   const say = t => box.replaceChildren(el('p', t, 'm'));
@@ -908,6 +915,7 @@ async function wasteCard(adr) {
     const list = Object.entries(next).sort((a, b) => a[1].localeCompare(b[1])); if (!list.length) return say('W kalendarzu nie ma jeszcze kolejnych terminów.');
     box.textContent = '';
     for (const [n, d] of list) { const k = Math.round((Date.parse(d) - Date.parse(now)) / 864e5), dot = el('i'); dot.style.background = BINS[n] || '#888'; box.append(dot, el('b', n), el('span', new Date(d + 'T12:00').toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short' })), el('span', k === 0 ? 'dzisiaj' : k === 1 ? 'jutro' : `za ${k} dni`, k < 2 ? 'soon' : 'm')); }
+    box.after(calRow(f.path));
   } catch { if (id === cardId) say('Nie udało się wczytać terminów wywozu.'); }
 }
 function select(i, p) {
