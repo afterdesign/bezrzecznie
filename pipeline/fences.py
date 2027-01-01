@@ -5,16 +5,30 @@ a tam, gdzie OpenStreetMap ma prawdziwe ogrodzenie, rysujemy tylko tamto.
 """
 import json
 
+import numpy as np
 import shapely
-from shapely import Point, STRtree, unary_union
+from PIL import Image
+from shapely import LineString, Point, STRtree, unary_union
+from shapely.ops import substring
 
 from common import CE, CN, OUT, osm
 from egib import read
-from land import ROADS
+from land import C, PX, ROADS, raster
 
 DOMY = {"residential", "house", "detached", "semidetached_house", "terrace"}
 MIN_M2, MAX_M2 = 120, 3500  # działka
 BRAMA = 2.3  # połowa szerokości przerwy
+
+
+def lawns(yards):
+    """Trawnik dokładnie po ogrodzenie: teren zabudowy w OSM jest rysowany grubo i mija się z działkami."""
+    f = OUT / "cover.png"
+    im = np.asarray(Image.open(f)).copy()
+    soft = np.isin(im[..., 0], [C[k] for k in ("meadow", "field", "crop", "soil", "scrub", "forest", "grass")])
+    hit = soft & (raster(yards, PX) > 0)
+    im[hit, 0] = C["residential"]
+    Image.fromarray(im).save(f, optimize=True)
+    print("trawniki: zmienione m2", round(hit.sum() * PX * PX))
 
 
 def main():
@@ -27,6 +41,7 @@ def main():
             for i in tree.query(p, predicate="within"):
                 if MIN_M2 < parcels[i].area < MAX_M2:
                     yards.setdefault(int(i), []).append(p)
+    lawns([parcels[i] for i in yards])
     feats = osm()
     ways = [(t["highway"], g) for t, g, _ in feats if t.get("highway") in ROADS and g.geom_type == "LineString" and t.get("tunnel") != "yes"]
     drive = [g for k, g in ways if k not in ("footway", "path", "steps", "cycleway", "pedestrian")]
@@ -40,14 +55,26 @@ def main():
         road = drive[dtree.nearest(parcels[i])]
         if road.distance(parcels[i]) > 25:
             continue
-        pts = [ring.interpolate(d) for d in range(0, int(ring.length))]
-        near = min(road.distance(p) for p in pts)
-        front = [p for p in pts if road.distance(p) < near + 2.5]  # brama na wprost domu, nie w narożniku
+        c = list(ring.coords)
+        front, near = [], min(road.distance(Point(p)) for p in c)
+        for a, b in zip(c, c[1:]):  # boki równoległe do ulicy, po jej stronie
+            e = LineString([a, b])
+            if e.length < 2.5:
+                continue
+            q = road.project(e.centroid)
+            (x0, y0), (x1, y1) = road.interpolate(max(q - 1, 0)).coords[0], road.interpolate(min(q + 1, road.length)).coords[0]
+            along = abs((b[0] - a[0]) * (x1 - x0) + (b[1] - a[1]) * (y1 - y0)) / e.length / max(((x1 - x0) ** 2 + (y1 - y0) ** 2) ** .5, 1e-6)
+            if along > .7 and road.distance(e.centroid) < near + 6:
+                front.append(e)
+        if not front:
+            front = [min((LineString(q) for q in zip(c, c[1:])), key=lambda e: road.distance(e.centroid))]
         for h in houses:
-            g = min(front, key=h.distance)
-            narrow = parcels[i].minimum_rotated_rectangle.exterior.coords
-            side = min(Point(narrow[0]).distance(Point(narrow[1])), Point(narrow[1]).distance(Point(narrow[2])))
-            cuts.append(g.buffer(4 if side < 9 else BRAMA))  # szeregowiec: cały front otwarty
+            e = min(front, key=h.distance)
+            narrow = e.length < 9  # szeregowiec: cały front otwarty
+            half = e.length / 2 if narrow else BRAMA
+            keep = half if narrow else half + 1.5  # brama nie wchodzi w narożnik ani w płot sąsiada
+            at = min(max(e.project(h), keep), e.length - keep)
+            cuts.append(substring(e, at - half, at + half).buffer(.1, cap_style="flat"))
             gates += 1
     lines = shapely.line_merge(unary_union([parcels[i].exterior for i in yards]).difference(unary_union(cuts)))
     out, total = [], 0

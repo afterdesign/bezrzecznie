@@ -509,18 +509,27 @@ const toXZ = (lat, lon) => { // przybliżenie liniowe EPSG:2180 wokół Bezrzecz
   const u = lat - 53.458, v = lon - 14.455; return [GEO[0] + GEO[1] * u + GEO[2] * v, GEO[3] + GEO[4] * u + GEO[5] * v];
 };
 const GEO = meta.geo;
+function snapBus(b, o) { // GPS bywa obok jezdni, więc autobus stawiamy na trasie jego linii
+  let best = null, low = 30;
+  for (const q of pats) if (q.line === b.line) for (let d = 0; d <= q.L; d += 6) {
+    const [x, z, a] = along(q, d), g = Math.hypot(x - b.tx, z - b.tz); if (g > 30) continue;
+    const c = g + (Math.cos(a - b.a) < 0 ? 18 : 0) + (q.to === b.to ? 0 : 4) + (o?.q === q && d > o.d - 40 ? 0 : 5); if (c < low) { low = c; best = { q, td: d }; }
+  }
+  if (!best) return b; // objazd: zostaje pozycja z GPS
+  return Object.assign(b, best, { d: o?.q === best.q && Math.abs(best.td - o.d) < 800 ? o.d : best.td });
+}
 async function pollBus() {
   if (!state.live) { liveBus = null; return; }
   try {
     const r = await fetch('https://www.zditm.szczecin.pl/api/v1/vehicles', { signal: AbortSignal.timeout(9000) }); if (!r.ok) throw 0;
     const old = new Map((liveBus || []).map(b => [b.id, b]));
     const all = (await r.json()).data.filter(v => LINEC[v.line_number]); gpsLines = new Set(all.map(v => v.line_number));
-    liveBus = all.map(v => { const [x, z] = toXZ(v.latitude, v.longitude), o = old.get(v.vehicle_id); return { id: v.vehicle_id, line: v.line_number, to: v.direction, late: v.punctuality, tx: x, tz: z, x: o ? o.x : x, z: o ? o.z : z, a: (v.bearing - 90) * Math.PI / 180 }; }).filter(b => onMap(b.tx, b.tz));
+    liveBus = all.map(v => { const [x, z] = toXZ(v.latitude, v.longitude), o = old.get(v.vehicle_id); return snapBus({ id: v.vehicle_id, line: v.line_number, to: v.direction, late: v.punctuality, tx: x, tz: z, x: o ? o.x : x, z: o ? o.z : z, a: (v.bearing - 90) * Math.PI / 180 }, o); }).filter(b => onMap(b.tx, b.tz));
   } catch { liveBus = null; }
 }
 function drawBuses(dt) {
   let list;
-  if (state.live && liveBus) { for (const b of liveBus) { const f = 1 - Math.exp(-dt * .35); b.x += (b.tx - b.x) * f; b.z += (b.tz - b.z) * f; } 
+  if (state.live && liveBus) { for (const b of liveBus) { const f = 1 - Math.exp(-dt * .35); if (b.q) { b.d += (b.td - b.d) * f; const [x, z, a] = along(b.q, b.d); b.x = x - Math.sin(a) * 1.6; b.z = z + Math.cos(a) * 1.6; b.a = a; } else { b.x += (b.tx - b.x) * f; b.z += (b.tz - b.z) * f; } } 
     list = [...liveBus, ...busesNow(state.date, state.sec).filter(b => !gpsLines.has(b.line)).map(b => ({ ...b, plan: true }))]; } // linie bez GPS: kurs z rozkładu
   else list = busesNow(state.date, state.sec);
   list = list.slice(0, MAXB);

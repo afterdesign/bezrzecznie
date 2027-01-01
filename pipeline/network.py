@@ -9,6 +9,7 @@ import numpy as np
 from pyproj import Transformer
 from shapely.geometry import LineString, Point, box
 from shapely.ops import linemerge, unary_union
+from shapely.strtree import STRtree
 
 from common import CE, CN, E0, E1, N0, N1, OUT, RAW, boundary, osm
 
@@ -86,7 +87,50 @@ def sec(t):
     return int(h) * 3600 + int(m) * 60 + int(s)
 
 
+def centred(ln, best, tree, segs, slow):
+    """Trasa GTFS biegnie prawym pasem albo obok jezdni; przesuwa ją na oś ulicy z OSM. Zwraca punkty i położenia przystanków."""
+    end = max(best[-1], best[0] + 1)
+    ds = np.unique(np.concatenate([np.arange(best[0], end, 4), np.clip(best, None, end), [end]]))
+    P = np.array([ln.interpolate(d).coords[0] for d in ds])
+    A = np.array([ln.interpolate(max(d - 3, 0)).coords[0] for d in ds])
+    B = np.array([ln.interpolate(min(d + 3, ln.length)).coords[0] for d in ds])
+    move = np.full((len(ds), 2), np.nan)
+    for i, (p, a, b) in enumerate(zip(P, A, B)):
+        v = (b - a) / max(np.hypot(*(b - a)), 1e-6)
+        pt, top = Point(p), 12
+        for j in tree.query(pt.buffer(12)):
+            (x0, y0), (x1, y1) = segs[j].coords
+            w = np.array([x1 - x0, y1 - y0]) / max(segs[j].length, 1e-6)
+            c = segs[j].distance(pt) + (4 if slow[j] else 0)
+            if abs(v @ w) > .8 and c < top:
+                top = c
+                move[i] = np.array(segs[j].interpolate(segs[j].project(pt)).coords[0]) - p
+    ok = ~np.isnan(move[:, 0])
+    if ok.any():  # bez pasującej ulicy (pętla, zakręt) przesunięcie przechodzi płynnie między sąsiadami
+        for k in (0, 1):
+            m = np.interp(ds, ds[ok], move[ok, k])
+            P[:, k] += np.convolve(np.pad(m, 1, mode="edge"), [.25, .5, .25], "valid")
+    cut = [int(np.searchsorted(ds, min(b, end) - 1e-6)) for b in best]
+    pts, at, run = [tuple(P[0])], [0.0], 0.0
+    for a, b in zip(cut, cut[1:]):  # upraszczamy między przystankami, żeby ich położenia się zgadzały
+        if b > a:
+            g = LineString(P[a:b + 1]).simplify(.25)
+            run += g.length
+            pts += list(g.coords)[1:]
+        at.append(round(run, 1))
+    if len(pts) < 2:
+        pts.append(tuple(P[-1]))
+    return pts, at
+
+
 def buses():
+    segs, slow = [], []
+    for t, g, _ in osm():
+        if t.get("highway") in {*SPEED, "primary"} and g.geom_type == "LineString":
+            c = list(g.coords)
+            segs += [LineString(q) for q in zip(c, c[1:])]
+            slow += [t["highway"] == "service"] * (len(c) - 1)
+    tree = STRtree(segs)
     z = zipfile.ZipFile(RAW / "gtfs/gtfs.zip")
     rd = lambda n: csv.DictReader(io.TextIOWrapper(z.open(n), "utf-8-sig"))
     stops = {}
@@ -128,12 +172,11 @@ def buses():
                     j += 1
                 cum = float(ds[j])
                 best.append(cum)
-            from shapely.ops import substring
-            sub = substring(ln, best[0], max(best[-1], best[0] + 1)).simplify(.4)
+            pts, at = centred(ln, best, tree, segs, slow)
             pats[key] = len(plist)
             plist.append({"line": routes[t["route_id"]], "to": t["trip_headsign"],
-                          "pts": [v for c in sub.coords for v in XZ(*c)],
-                          "d": [round(x - best[0], 1) for x in best], "s": [s[1] for s in seq]})
+                          "pts": [v for c in pts for v in XZ(*c)],
+                          "d": at, "s": [s[1] for s in seq]})
         svc.setdefault(t["service_id"], len(svc))
         out.append([pats[key], svc[t["service_id"]], [s[2] for s in seq]])
     cal = [None] * len(svc)
