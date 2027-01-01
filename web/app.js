@@ -884,7 +884,7 @@ const ODPADY = 'https://malinowski.dev/odpady-kalendarz/', BINS = { 'Zmieszane':
 const NOBIN = new Set(['garage', 'garages', 'shed', 'roof', 'outbuilding', 'service', 'church', 'school', 'education', 'supermarket', 'retail', 'commercial', 'office', 'warehouse', 'industrial', 'swimming_pool', 'construction']), wasteMem = {};
 const wasteGet = u => wasteMem[u] ??= fetch(ODPADY + u, { signal: AbortSignal.timeout(8000) }).then(r => { if (!r.ok) throw r.status; return r.text(); }).catch(e => { delete wasteMem[u]; throw e; });
 async function wasteCard(adr) {
-  const id = cardId, at = adr.lastIndexOf(' '), street = adr.slice(0, at), no = parseInt(adr.slice(at + 1)) || 0, box = el('div', null, 'waste'); card.append(el('h3', 'Wywóz odpadów'), box); box.append(el('p', 'Wczytuję terminy…', 'm'));
+  const id = cardId, at = adr.lastIndexOf(' '), street = adr.slice(0, at), no = parseInt(adr.slice(at + 1)) || 0, box = el('div', null, 'waste'), src = $('bins').querySelector('.src').cloneNode(true); card.append(el('h3', 'Wywóz odpadów'), box, src); box.append(el('p', 'Wczytuję terminy…', 'm'));
   const say = t => box.replaceChildren(el('p', t, 'm'));
   try {
     const s = JSON.parse(await wasteGet('index.json')).find(s => s.town === 'Bezrzecze' && s.street === street); if (id !== cardId) return;
