@@ -839,10 +839,10 @@ $('season').onclick = e => { const b = e.target.closest('button'); if (b) { stat
 $('weather').onclick = e => { const b = e.target.closest('button'); if (b) { state.wx = b.dataset.w; apply(); } };
 $('time').oninput = e => { state.sec = +e.target.value * 60; apply(); };
 
-// ---------- sylwester: 31 grudnia i 1 stycznia, a z ?sylwester w adresie zawsze ----------
+// ---------- sylwester: od 16:00 31 grudnia do 3:00, w Nowy Rok wieczorem tylko po kliknięciu przycisku; z ?sylwester w adresie zawsze ----------
 const nyForce = new URLSearchParams(location.search).has('sylwester');
 function nyDay() { const d = new Date(), m = d.getMonth(), n = d.getDate(); return m === 11 && n === 31 ? { eve: true, year: d.getFullYear() + 1 } : m === 0 && n === 1 ? { eve: false, year: d.getFullYear() } : nyForce ? { eve: m > 5, far: true, year: d.getFullYear() + (m > 5) } : null; }
-const nyNight = () => { const d = nyDay(); return d && !calm.matches && (state.sec > 57600 || state.sec < 10800) && U.uNight.value > .5 && !(state.live && d.eve && !d.far && state.sec < 43200) ? d : null; };
+const nyNight = () => { const d = nyDay(); return d && !calm.matches && (state.sec > (d.eve || nyForce ? 57600 : state.live ? 86400 : 86380) || state.sec < 10800) && U.uNight.value > .5 && !(state.live && d.eve && !d.far && state.sec < 43200) ? d : null; };
 function nyText() {
   const d = nyDay(); $('ny').hidden = !d; if (!d) return; const m = Math.ceil((86400 - state.sec) / 60);
   $('nyT').textContent = d.eve && !d.far && state.live ? `Do Nowego Roku: ${m >= 60 ? `${m / 60 | 0} h ` : ''}${m % 60} min` : `Szczęśliwego Nowego Roku ${d.year}!`;
