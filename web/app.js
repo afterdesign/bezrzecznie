@@ -9,9 +9,9 @@ const get = async (u, t = 'json') => { const r = await fetch('data/' + u, { cach
 // .gz rozpakowujemy sami, chyba że serwer już to zrobił
 const bin = async u => { const b = await get(u, 'arrayBuffer'), h = new Uint8Array(b, 0, 2); return h[0] === 31 && h[1] === 139 ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b; };
 const pic = u => get(u, 'blob').then(b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'none' }));
-const [meta, bjson, bbin, tbin, trbin, cover, sdf, net, permits, trash] = await Promise.all([
+const [meta, bjson, bbin, tbin, trbin, cover, sdf, net, permits, trash, yards] = await Promise.all([
   get('meta.json'), get('buildings.json'), bin('buildings.bin.gz'), bin('terrain.bin.gz'), bin('trees.bin.gz'),
-  pic('cover.png'), pic('sdf.png'), get('network.json'), get('permits.json'), get('odpady.json').catch(() => null),
+  pic('cover.png'), pic('sdf.png'), get('network.json'), get('permits.json'), get('odpady.json').catch(() => null), get('fences.json').catch(() => []),
 ]).catch(e => { $('load').textContent = 'Nie udało się wczytać mapy. Odśwież stronę.'; throw e; });
 
 const [W, H] = meta.extent, LAT = 53.458, LON = 14.455;
@@ -344,8 +344,8 @@ const trees = (() => {
 
 // ---------- ogrodzenia i słupy ----------
 {
-  const dummy = new THREE.Object3D(), tint = new THREE.Color(), bars = { fence: ['#c9a274', 1.2], wall: ['#d6cdbf', 1.6], retaining_wall: ['#bdb3a6', 1], hedge: ['#4fa850', 1.5] }, seg = [];
-  for (const [k, pts] of meta.fences) for (let i = 1; i < pts.length; i++) {
+  const dummy = new THREE.Object3D(), tint = new THREE.Color(), bars = { wall: ['#d6cdbf', 1.6], retaining_wall: ['#bdb3a6', 1], hedge: ['#4fa850', 1.5] }, seg = [];
+  for (const [k, pts] of meta.fences) if (bars[k]) for (let i = 1; i < pts.length; i++) {
     const [a, b] = [pts[i - 1], pts[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(L / 6), f = t => [a[0] + (b[0] - a[0]) * t / n, a[1] + (b[1] - a[1]) * t / n];
     for (let j = 0; j < n; j++) seg.push([k, f(j), f(j + 1)]);
   }
@@ -368,6 +368,30 @@ const trees = (() => {
   }
   scene.add(new THREE.LineSegments(geo(lp), new THREE.LineBasicMaterial({ color: '#3c4a66', transparent: true, opacity: .4 })));
 }
+
+// umowne ogrodzenia panelowe: pionowy pasek na odcinek, a pręty i słupki rysuje karta
+const panels = (() => {
+  const A = [], B = [];
+  const real = meta.fences.filter(f => f[0] === 'fence').map(([, p]) => p.flatMap(([x, z], i) => i ? [Math.round(x * 10) - Math.round(p[i - 1][0] * 10), Math.round(z * 10) - Math.round(p[i - 1][1] * 10)] : [Math.round(x * 10), Math.round(z * 10)])); // płoty z OpenStreetMap w tym samym stylu
+  for (const q of [...yards, ...real]) {
+    let x = q[0] / 10, z = q[1] / 10, run = 0, all = 0; for (let i = 2; i < q.length; i += 2) all += Math.hypot(q[i], q[i + 1]) / 10;
+    for (let i = 2; i < q.length; i += 2) {
+      const dx = q[i] / 10, dz = q[i + 1] / 10, L = Math.hypot(dx, dz), n = Math.ceil(L / 7);
+      for (let j = 0; j < n; j++) { const a = j / n, b = (j + 1) / n, x0 = x + dx * a, z0 = z + dz * a, x1 = x + dx * b, z1 = z + dz * b; A.push(x0, ground(x0, z0), z0, run + L * a); B.push(x1, ground(x1, z1), z1, all); }
+      x += dx; z += dz; run += L;
+    }
+  }
+  const m = new THREE.Mesh(inst(A.length / 4, [['a', new Float32Array(A), 4], ['b', new Float32Array(B), 4]]), new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: `attribute vec4 a, b; varying vec3 vP; uniform float uPx; void main(){ vP = vec3(mix(a.w, a.w + distance(a.xz, b.xz), uv.x), uv.y * 1.35, b.w); vec3 p = mix(a.xyz, b.xyz, uv.x); p.y += vP.y; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
+    fragmentShader: `uniform vec3 uLight; uniform float uSnow; varying vec3 vP;
+      float bar(float d, float w, float e){ return clamp((w - d) / max(e, .001) + .5, 0., 1.) * min(1., 2. * w / max(e, .001)); }
+      void main(){ float u = vP.x, v = vP.y, eu = fwidth(u), ev = fwidth(v), n = max(1., floor(vP.z / 2.5 + .5)), s = vP.z / n;
+        float post = bar(abs(mod(u + s * .5, s) - s * .5), max(.045, min(eu * .55, .12)), eu);
+        float wire = bar(abs(fract(u / .16) - .5) * .16, .012, eu), rail = max(bar(abs(v - 1.2), max(.03, min(ev * .6, .1)), ev), max(bar(abs(v - .68), .02, ev), bar(abs(v - .14), max(.03, min(ev * .5, .08)), ev)));
+        float mesh = max(max(wire, .3 * smoothstep(.04, .12, eu)), rail) * step(.1, v) * step(v, 1.24), al = max(post, mesh); if (al < .02) discard;
+        vec3 c = mix(vec3(.13, .16, .19), vec3(.85, .9, .98), uSnow * step(1.3, v) * .8); gl_FragColor = vec4(c * max(uLight, vec3(.3)), al * .9); }` }));
+  m.frustumCulled = false; m.renderOrder = 5; scene.add(m); return m;
+})();
 
 // ---------- pojazdy ----------
 const boxes = list => { const pos = [], nor = [], part = []; for (const e of list) { const [x, y, z, w, h, d, p] = e.length > 2 ? e : [0, 0, 0, 0, 0, 0, e[1]], g = e.length > 2 ? new THREE.BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed() : e[0]; pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); for (let i = 0; i < g.attributes.position.count; i++) part.push(p); } const g = geo(pos); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('part', new THREE.Float32BufferAttribute(part, 1)); return g; };
@@ -1054,7 +1078,7 @@ function frame(t) {
   if (state.live) { clockLive(); const m = state.sec / 60 | 0; if (m !== minute) { minute = m; apply(); } } else state.sec = (state.sec + dt) % 86400;
   U.uT.value = calm.matches ? 0 : (t / 1000) % 3600; nBeam = 0;
   stepCars(calm.matches ? 0 : dt); drawBuses(dt); drawWaste(calm.matches ? 1 : dt); beams.count = nBeam; beams.instanceMatrix.needsUpdate = true;
-  border.visible = view.mpp > .3; terrainLod(view.mpp > 1.2);
+  border.visible = view.mpp > .3; panels.visible = view.mpp < .45; terrainLod(view.mpp > 1.2);
   if (routes.visible) buildRoutes(Math.max(1, Math.pow(1.4, Math.round(Math.log(view.mpp * 3.2) / Math.log(1.4)))));
   place(); fire(dt); renderer.setRenderTarget(rt); renderer.render(scene, cam); finish();
   const bk = (waste ? [...badges, ...waste.badges] : badges).map(b => { const [x, y] = screen(b.x, ground(b.x, b.z) + 5, b.z); return x < -20 || x > innerWidth + 20 || y < -20 || y > innerHeight + 20 ? '' : `${Math.round(x * 2)},${Math.round(y * 2)},${b.lab || b.line}${b.plan}`; }).join();

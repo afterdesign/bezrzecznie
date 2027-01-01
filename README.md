@@ -15,7 +15,7 @@ Potem otwórz http://localhost:8123. Strona jest statyczna i nie wymaga budowani
 Surowe pliki leżą w `data/raw` (ok. 0,9 GB; w repozytorium są tylko `egib` i `osm`, potrzebne do codziennej aktualizacji). Środowisko: Python 3.12 z `pipeline/requirements.txt`.
 
 ```bash
-cd pipeline && python rasters.py nmt nmpt orto && python land.py && python buildings.py && python network.py && python permits.py
+cd pipeline && python rasters.py nmt nmpt orto && python land.py && python buildings.py && python network.py && python permits.py && python fences.py
 ```
 
 | Skrypt | Co robi |
@@ -30,6 +30,7 @@ cd pipeline && python rasters.py nmt nmpt orto && python land.py && python build
 | `poprawki.py` | ręczne poprawki: zmienione nazwy, ukończone budowy, basen Dobra Fala |
 | `places.py` | sklepy, szyldy i części nowego kościoła |
 | `permits.py` | pozwolenia i zgłoszenia z GUNB połączone z działkami |
+| `fences.py` | umowne ogrodzenia panelowe z granic działek z domami, z przerwą na bramę |
 
 Wygląd: `web/art.js` maluje tekstury terenu i buduje drzewa, `web/app.js` składa scenę. Wcześniejsza wersja pikselowa leży w `wersje/pixel`; żeby do niej wrócić, skopiuj jej pliki do `web`.
 
@@ -111,6 +112,7 @@ Po ponownym złożeniu arkuszy wysokości (`rasters.py nmt nmpt`) uruchom `pipel
 - Dach to jedna z postaci: płaski, jednospadowy, dwuspadowy, czterospadowy. Złożone dachy są przybliżone.
 - Zachodni skraj ma pomiar wysokości z kwietnia 2022, reszta z września 2024. Nowsze domy mają bryłę szacunkową z liczby kondygnacji.
 - Kolory ścian, okna i światła w oknach są umowne.
+- Ogrodzenia wokół domów są umowne: biegną po granicach działek. Płoty z OpenStreetMap mają pierwszeństwo.
 - Auta to symulacja: ich liczba zależy od pory dnia, ale nie pochodzi z pomiaru ruchu.
 - W trybie własnym autobusy jadą według rozkładu na dziś, z położeniem między przystankami wyliczonym z czasu.
 
